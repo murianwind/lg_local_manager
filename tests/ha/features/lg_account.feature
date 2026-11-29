@@ -61,6 +61,24 @@ Feature: LG 계정 로그인
     Then 입력 화면에 "cloud_failed" 오류가 표시된다
     And LG 계정은 로그인하지 않은 상태다
 
+  Scenario: 데몬의 첫 응답이 늦어도 옵션을 열면 기다렸다가 메뉴를 보여준다
+    Given 가짜 rusthinq 가 처음 응답을 붙들고 있다
+    And 통합이 설정되어 있다
+    When 첫 응답이 풀리는 동안 사용자가 LG 계정 옵션을 연다
+    Then 옵션 메뉴는 "login" 이다
+
+  Scenario: 데몬이 응답하지 않으면 옵션은 연결되지 않았다며 중단된다
+    Given 가짜 rusthinq 가 처음 응답을 붙들고 있다
+    And 통합이 설정되어 있다
+    When 사용자가 LG 계정 옵션을 연다
+    Then 옵션이 "not_connected" 이유로 중단된다
+
+  Scenario: LG 브릿지가 없는 데몬이면 옵션은 브릿지가 없다며 중단된다
+    Given 가짜 rusthinq 에는 LG 브릿지가 없다
+    And 통합이 설정되어 있다
+    When 사용자가 LG 계정 옵션을 연다
+    Then 옵션이 "no_bridge" 이유로 중단된다
+
   Scenario: 통합이 불러와지지 않았으면 옵션을 열 수 없다
     Given 응답기가 쓸 포트를 다른 프로그램이 이미 쓰고 있다
     And 통합이 설정되어 있다

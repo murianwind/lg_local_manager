@@ -31,6 +31,10 @@ class FakeRusthinq:
         self.backup_refusal: str | None = None
         """When set, `/api/backup` answers 403 with this (an unauthenticated, non-loopback management bind)."""
         self.forgotten: list[tuple[str, dict[str, Any]]] = []
+        self.bridge = True
+        """Whether the daemon was built with the LG bridge (`features.bridge`)."""
+        self.snapshot_gate: asyncio.Event | None = None
+        """When set to an unset Event, the first message on `/api/events` waits for it."""
         self._runner: web.AppRunner | None = None
         self.url = ""
 
@@ -72,7 +76,7 @@ class FakeRusthinq:
 
     def state(self) -> dict[str, Any]:
         return {"devices": self.devices, "version": "0.2.2-rc4", "management": True,
-                "features": {"bridge": True, "scripting": True}}
+                "features": {"bridge": self.bridge, "scripting": True}}
 
     async def output(self, device: str, topic: str, payload: str, retain: bool = True) -> None:
         """A driver publication, as rusthinq sends it on `/api/events`."""
@@ -110,6 +114,8 @@ class FakeRusthinq:
         self.url = f"http://127.0.0.1:{port}"
 
     async def stop(self) -> None:
+        if self.snapshot_gate is not None:
+            self.snapshot_gate.set()
         await self.drop_sockets()
         if self._runner is not None:
             await self._runner.cleanup()
@@ -150,6 +156,8 @@ class FakeRusthinq:
         await ws.prepare(request)
         self.connections += 1
         self.sockets.append(ws)
+        if self.snapshot_gate is not None:
+            await self.snapshot_gate.wait()
         await ws.send_str(json.dumps({"type": "snapshot", "state": self.state()}))
         try:
             async for msg in ws:

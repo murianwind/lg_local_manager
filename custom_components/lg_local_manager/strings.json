@@ -504,7 +504,8 @@
     "abort": {
       "not_loaded": "The integration is not running. Fix what the integration page reports (for example a port in use), then try again.",
       "no_bridge": "This local server has no LG bridge.",
-      "cloud_failed": "The local server could not do that: {problem}"
+      "cloud_failed": "The local server could not do that: {problem}",
+      "not_connected": "The local server has not answered yet. Wait a moment and try again; if it keeps failing, see what the integration page reports."
     }
   }
 }

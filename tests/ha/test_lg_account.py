@@ -9,10 +9,17 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from custom_components.lg_local_manager import config_flow
 from custom_components.lg_local_manager.const import DOMAIN
 from custom_components.lg_local_manager.rusthinq import client as client_module
 
 scenarios("ha/features/lg_account.feature")
+
+
+@pytest.fixture(autouse=True)
+def _quick_connect_timeout(monkeypatch):
+    """A daemon that never answers makes the options give up; do not wait the full time."""
+    monkeypatch.setattr(config_flow, "CONNECT_TIMEOUT", 0.3)
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +34,16 @@ def _quick_status(monkeypatch):
 @given("LG 계정에 로그인되어 있다")
 def _signed_in(fake_daemon):
     fake_daemon.account.update(loggedIn=True, stored=True, country="KR")
+
+
+@given("가짜 rusthinq 가 처음 응답을 붙들고 있다")
+def _hold_snapshot(fake_daemon):
+    fake_daemon.snapshot_gate = asyncio.Event()
+
+
+@given("가짜 rusthinq 에는 LG 브릿지가 없다")
+def _no_bridge(fake_daemon):
+    fake_daemon.bridge = False
 
 
 @given("LG가 다음 로그인 요청을 거부한다")
@@ -56,6 +73,19 @@ def _options(hass):
 def _open_options(hass, run, ha, ctx):
     ctx.before = dict(ha.entry.options)
     ctx.result = run(_options(hass).async_init(ha.entry.entry_id))
+
+
+@when("첫 응답이 풀리는 동안 사용자가 LG 계정 옵션을 연다")
+def _open_while_released(hass, run, ha, ctx, fake_daemon):
+    async def go():
+        opening = asyncio.ensure_future(_options(hass).async_init(ha.entry.entry_id))
+        await asyncio.sleep(0.2)
+        assert not opening.done(), "the flow did not wait for the daemon"
+        fake_daemon.snapshot_gate.set()
+        return await opening
+
+    ctx.before = dict(ha.entry.options)
+    ctx.result = run(go())
 
 
 @when(parsers.parse('사용자가 LG 계정 옵션에서 "{step}" 을 고른다'))

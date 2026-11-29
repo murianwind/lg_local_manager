@@ -3,6 +3,7 @@ and the LG account options."""
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 from collections.abc import Mapping
@@ -44,6 +45,9 @@ from .rusthinq.client import ManagementError
 from .rusthinq.embedded import busy_ports
 
 _LOGGER = logging.getLogger(__name__)
+
+# How long the LG account options wait for the local server's first answer.
+CONNECT_TIMEOUT = 5.0
 
 # How wide the DNS responder's allowed network is made around this host: its own /24.
 _ALLOWED_PREFIX = 24
@@ -199,6 +203,12 @@ class LgAccountOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if self.config_entry.state is not ConfigEntryState.LOADED:
             return self.async_abort(reason="not_loaded")
+        # The features arrive with the first answer; until then "no bridge" would be a guess.
+        try:
+            async with asyncio.timeout(CONNECT_TIMEOUT):
+                await self._client.connected.wait()
+        except TimeoutError:
+            return self.async_abort(reason="not_connected")
         if not self._client.features.get("bridge"):
             return self.async_abort(reason="no_bridge")
         account = self._client.account
