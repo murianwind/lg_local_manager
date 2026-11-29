@@ -1,0 +1,220 @@
+"""Step definitions for features/registration.feature."""
+
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+
+import aiohttp
+import pytest
+from pytest_bdd import given, parsers, scenarios, then, when
+
+from custom_components.lg_local_manager.iptime import (
+    DnsRedirectManager,
+    RouterClient,
+    RouterError,
+)
+from custom_components.lg_local_manager.registration import (
+    BridgeError,
+    Registrar,
+    RegistrationError,
+)
+
+scenarios("registration/features/registration.feature")
+
+SERVER_IP = "192.168.0.51"
+
+
+class FakeResponder:
+    def __init__(self) -> None:
+        self.running = True
+
+
+class FakeBridge:
+    """Stands in for the LG bridge; notes whether the device was still listed when it paused."""
+
+    def __init__(self, router) -> None:
+        self._router = router
+        self.fail = False
+        self.paused: list[str] = []
+        self.still_listed_at_pause: list[bool] = []
+
+    async def pause(self, mac: str) -> None:
+        if self.fail:
+            raise BridgeError("the bridge would not pause")
+        self.still_listed_at_pause.append(
+            mac in [device["mac"] for device in self._router.config["devices"]]
+        )
+        self.paused.append(mac)
+
+
+@pytest.fixture
+def setup(router):
+    return SimpleNamespace(responder=FakeResponder(), bridge=FakeBridge(router))
+
+
+@pytest.fixture
+def run(router, ctx, setup):
+    """Run `async def action(registrar)` against the fake router with the current setup."""
+
+    def _run(action, *, expect_error=False):
+        async def main():
+            async with aiohttp.ClientSession() as session:
+                client = RouterClient(router.base_url, router.user, router.password, session)
+                registrar = Registrar(
+                    redirect=DnsRedirectManager(client),
+                    responder=setup.responder,
+                    bridge=setup.bridge,
+                    server_ip=SERVER_IP,
+                )
+                return await action(registrar)
+
+        ctx.error = None
+        try:
+            ctx.result = asyncio.run(main())
+        except (RouterError, RegistrationError) as err:
+            if not expect_error:
+                raise
+            ctx.error = err
+
+    return _run
+
+
+# ---- Given -----------------------------------------------------------------------------------
+
+
+@given(parsers.parse('공유기 DNS 리다이렉트가 켜져 있고 서버는 "{ip}" 이며 "{scope}" 모드이다'))
+def _redirect_on(router, ip, scope):
+    router.config.update(enable=True, ip=ip, scope=scope, devices=[])
+
+
+@given("응답기가 실행 중이다")
+def _responder_running(setup):
+    setup.responder.running = True
+
+
+@given("응답기가 꺼져 있다")
+def _responder_off(setup):
+    setup.responder.running = False
+
+
+@given("브릿지 연동이 있다")
+def _bridge_present(setup, router):
+    setup.bridge = FakeBridge(router)
+
+
+@given("브릿지 연동이 없다")
+def _bridge_absent(setup):
+    setup.bridge = None
+
+
+@given("브릿지가 멈추지 못한다")
+def _bridge_fails(setup):
+    setup.bridge.fail = True
+
+
+@given("공유기 DNS 리다이렉트가 꺼져 있다")
+def _redirect_off(router):
+    router.config["enable"] = False
+
+
+@given(parsers.parse('공유기 리다이렉트 서버는 "{ip}" 이다'))
+def _redirect_server(router, ip):
+    router.config["ip"] = ip
+
+
+# ---- When ------------------------------------------------------------------------------------
+
+
+@when(parsers.parse('"{mac}" 가전을 등록한다'))
+def _register(run, mac):
+    run(lambda registrar: registrar.register(mac))
+
+
+@when(parsers.parse('"{mac}" 가전을 등록하려 하면'))
+def _try_register(run, mac):
+    run(lambda registrar: registrar.register(mac), expect_error=True)
+
+
+@when(parsers.parse('"{mac}" 가전을 해제한다'))
+def _unregister(run, mac):
+    run(lambda registrar: registrar.unregister(mac))
+
+
+@when(parsers.parse('"{mac}" 가전을 해제하려 하면'))
+def _try_unregister(run, mac):
+    run(lambda registrar: registrar.unregister(mac), expect_error=True)
+
+
+@when(parsers.parse('두 가전 "{first}" 와 "{second}" 를 동시에 등록한다'))
+def _register_both(run, first, second):
+    async def both(registrar):
+        await asyncio.gather(registrar.register(first), registrar.register(second))
+
+    run(both)
+
+
+@when(parsers.parse('같은 가전 "{mac}" 의 등록과 해제를 동시에 요청한다'))
+def _register_and_unregister(run, mac):
+    async def both(registrar):
+        await asyncio.gather(registrar.register(mac), registrar.unregister(mac))
+
+    run(both)
+
+
+@when("가전 목록을 조회한다")
+def _appliances(run):
+    run(lambda registrar: registrar.appliances())
+
+
+# ---- Then ------------------------------------------------------------------------------------
+
+
+@then(parsers.parse('결과는 "{outcome}" 이다'))
+def _outcome(ctx, outcome):
+    assert ctx.result.changed is (outcome == "변경됨")
+
+
+@then("Wi-Fi 재연결 안내가 있다")
+def _reconnect_advised(ctx):
+    assert ctx.result.reconnect_needed is True
+
+
+@then("Wi-Fi 재연결 안내가 없다")
+def _no_reconnect_advice(ctx):
+    assert ctx.result.reconnect_needed is False
+
+
+@then(parsers.parse('브릿지는 "{mac}" 를 멈췄다'))
+def _bridge_paused(setup, mac):
+    assert setup.bridge.paused == [mac]
+
+
+@then("브릿지는 아무것도 멈추지 않았다")
+def _bridge_untouched(setup):
+    assert setup.bridge.paused == []
+
+
+@then(parsers.parse('브릿지가 멈출 때 "{mac}" 는 아직 목록에 있었다'))
+def _bridge_paused_before_removal(setup, mac):
+    assert setup.bridge.still_listed_at_pause == [True]
+
+
+@then("대상 기기가 없다")
+def _no_devices(router):
+    assert router.config["devices"] == []
+
+
+@then("가전 목록은 다음과 같다")
+def _appliance_table(ctx, datatable):
+    header, *rows = datatable
+    expected = [dict(zip(header, row, strict=True)) for row in rows]
+    actual = [
+        {
+            "mac": a.mac,
+            "name": a.name,
+            "registered": "예" if a.registered else "아니오",
+        }
+        for a in ctx.result
+    ]
+    assert actual == expected

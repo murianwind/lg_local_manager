@@ -33,6 +33,16 @@ _MAC = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 
 
 @dataclass(frozen=True)
+class RedirectStatus:
+    """What the router's DNS redirect is currently set to (read only)."""
+
+    enabled: bool
+    server_ip: str
+    scope: str
+    devices: tuple[str, ...]  # MAC addresses, upper case
+
+
+@dataclass(frozen=True)
 class Station:
     """A device the router currently knows about."""
 
@@ -53,26 +63,42 @@ class DnsRedirectManager:
         self._client = client
         self._lock = asyncio.Lock()
 
-    async def register(self, mac: str) -> None:
-        """Add a device to the redirect list. Refuses when the router redirects every device."""
+    async def register(self, mac: str) -> bool:
+        """Add a device to the redirect list; True if the list changed.
+
+        Refuses when the router redirects every device.
+        """
         mac = normalize_mac(mac)
         async with self._lock:
             config = await self._read()
             _require_list_scope(config)
             if mac in _macs(config):
-                return
+                return False
             await self._write(config, [*config["devices"], {"mac": mac, "desc": ""}])
+            return True
 
-    async def unregister(self, mac: str) -> None:
-        """Remove a device from the redirect list. Refuses when the router redirects every device."""
+    async def unregister(self, mac: str) -> bool:
+        """Remove a device from the redirect list; True if the list changed.
+
+        Refuses when the router redirects every device.
+        """
         mac = normalize_mac(mac)
         async with self._lock:
             config = await self._read()
             _require_list_scope(config)
             if mac not in _macs(config):
-                return
+                return False
             remaining = [d for d in config["devices"] if _mac_of(d) != mac]
             await self._write(config, remaining)
+            return True
+
+    async def status(self) -> RedirectStatus:
+        """Read the current redirect settings without changing anything."""
+        config = await self._read()
+        enabled, server_ip = config.get("enable"), config.get("ip")
+        if not isinstance(enabled, bool) or not isinstance(server_ip, str):
+            raise RouterApiError("The DNS redirect config lacks its on/off state or server address")
+        return RedirectStatus(enabled, server_ip, config["scope"], tuple(_macs(config)))
 
     async def list_candidates(self) -> list[Station]:
         """Devices on the LAN whose name says they are LG appliances."""

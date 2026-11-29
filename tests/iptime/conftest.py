@@ -12,16 +12,6 @@ from pytest_bdd import given, parsers
 
 from custom_components.lg_local_manager.iptime import DnsRedirectManager, RouterClient, RouterError
 
-from .fake_router import FakeRouter
-
-
-@pytest.fixture
-def router():
-    fake = FakeRouter()
-    fake.start()
-    yield fake
-    fake.stop()
-
 
 @pytest.fixture
 def run(router, ctx):
