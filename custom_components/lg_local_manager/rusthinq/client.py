@@ -276,6 +276,17 @@ class ManagementClient:
             self._status = None
             self._schedule_status(STATUS_INTERVAL)
 
+    async def refresh(self) -> None:
+        """Read the devices from the daemon now, instead of waiting for the next periodic read.
+
+        Raises `ManagementError` unless that read really updated `devices`: it fails, or the event
+        stream is not connected, in which case `devices` is only what was known before.
+        """
+        if await self._read_devices() is None:
+            raise ManagementError("the local server's appliances could not be read")
+        if not self.connected.is_set():
+            raise ManagementError("the local server is not connected")
+
     async def _read_devices(self) -> dict[str, Any] | None:
         """`/api/devices`, which also refreshes `devices`, `features` and the sessions; None if it failed."""
         try:

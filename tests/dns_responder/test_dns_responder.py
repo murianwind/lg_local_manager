@@ -107,7 +107,9 @@ def _config(setup, upstream_port: int) -> ResponderConfig:
     )
 
 
-def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype="A", labels=None):
+def _run_queries(
+    ctx, setup, *, bad_packet: bytes | None = None, name="", qtype="A", labels=None, names=()
+):
     async def main():
         upstream = dnswire.FakeUpstream(
             setup.upstream_ip, silent=setup.upstream_silent, mode=setup.upstream_mode
@@ -125,6 +127,8 @@ def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype=
                 else dnswire.build_query(name, qtype, QUERY_ID)
             )
             raw = await dnswire.exchange(responder.port, query, timeout=2)
+            for more in names:  # further queries, answered or refused
+                await dnswire.exchange(responder.port, dnswire.build_query(more, "A"), timeout=0.3)
             return SimpleNamespace(
                 reply=dnswire.parse_reply(raw) if raw else None,
                 bad_reply=bad_reply,
@@ -132,6 +136,7 @@ def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype=
                 upstream_sent_sizes=list(upstream.sent_sizes),
                 upstream_queried=list(upstream.queried),
                 seen_sources=set(responder.seen_sources),
+                recent_names=list(responder.recent_names),
             )
         finally:
             await responder.stop()
@@ -143,6 +148,23 @@ def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype=
 @when(parsers.parse('"{name}" 의 "{qtype}" 를 질의한다'))
 def _query(ctx, setup, name, qtype):
     _run_queries(ctx, setup, name=name, qtype=qtype)
+
+
+def _names(quoted: str) -> list[str]:
+    return [part.strip().strip('"') for part in quoted.split(",")]
+
+
+@when(parsers.parse("이름 {quoted} 을 차례로 질의한다"))
+def _query_in_turn(ctx, setup, quoted):
+    first, *rest = _names(quoted)
+    _run_queries(ctx, setup, name=first, names=rest)
+
+
+@when("서로 다른 이름 51개를 차례로 질의한다")
+def _query_many(ctx, setup):
+    _run_queries(
+        ctx, setup, name="n0.lgthinq.com", names=[f"n{i}.lgthinq.com" for i in range(1, 51)]
+    )
 
 
 @when(parsers.parse('형식이 잘못된 "{kind}" 패킷을 보낸 뒤 "{name}" 의 "{qtype}" 를 질의한다'))
@@ -273,6 +295,23 @@ def _upstream_asked(ctx, name):
 @then("응답 ID는 질의 ID와 같다")
 def _same_id(ctx):
     assert ctx.result.reply.id == QUERY_ID
+
+
+@then(parsers.parse('기록된 이름은 "{names}" 이다'))
+def _recent_names(ctx, names):
+    assert ctx.result.recent_names == names.split(", ")
+
+
+@then("기록된 이름이 없다")
+def _no_recent_names(ctx):
+    assert ctx.result.recent_names == []
+
+
+@then("기록된 이름은 50개이고 가장 오래된 이름은 없다")
+def _recent_names_bounded(ctx):
+    assert len(ctx.result.recent_names) == 50
+    assert "n0.lgthinq.com" not in ctx.result.recent_names
+    assert ctx.result.recent_names[0] == "n50.lgthinq.com"
 
 
 @then(parsers.parse('응답기가 본 출발지에 "{ip}" 이 있다'))

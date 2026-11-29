@@ -20,6 +20,7 @@ from ildevice_ha.attach import build_hub
 from ildevice_ha.const import CONF_AUTO_ADD, CONF_IL_PREFIX
 from ildevice_ha.core.memory import InProcessTransport
 
+from .bridge import RusthinqBridge
 from .const import (
     CONF_ALLOWED_SOURCES,
     CONF_DNS_PORT,
@@ -37,6 +38,7 @@ from .const import (
 from .coordinator import LgLocalManagerCoordinator
 from .dns_responder import DnsResponder, ResponderConfig, ResponderConfigError, ResponderStartError
 from .iptime import DnsRedirectManager, RouterClient
+from .links import Links
 from .registration import Registrar
 from .rusthinq.client import ManagementClient
 from .rusthinq.embedded import DaemonError, EmbeddedDaemon, PortsUnavailable, ports_issue
@@ -79,6 +81,7 @@ class RuntimeData:
     client: ManagementClient
     hub: IlHub
     status: DeviceStatus
+    links: Links
 
 
 type LgLocalManagerConfigEntry = ConfigEntry[RuntimeData]
@@ -124,8 +127,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: LgLocalManagerConfigEntr
         )
     )
     responder = _build_responder(entry)
+    links = Links(hass, entry)
+    bridge = RusthinqBridge(links)
     registrar = Registrar(
-        redirect=redirect, responder=responder, server_ip=entry.data[CONF_SERVER_IP]
+        redirect=redirect,
+        responder=responder,
+        server_ip=entry.data[CONF_SERVER_IP],
+        bridge=bridge,
     )
     coordinator = LgLocalManagerCoordinator(hass, entry, registrar, responder)
 
@@ -162,10 +170,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: LgLocalManagerConfigEntr
         async_get_clientsession(hass), daemon.url, transport, DEFAULT_PREFIX, headers=daemon.headers
     )
     entry.async_on_unload(await retained.start(client))
+    bridge.attach(client)
     status = DeviceStatus(hass, entry, client)
     entry.async_on_unload(status.start())
     entry.runtime_data = RuntimeData(
-        coordinator, registrar, responder, daemon, client, hub, status
+        coordinator, registrar, responder, daemon, client, hub, status, links
     )
     try:
         # Before the platforms: the hub and `DeviceStatus` hold their entities until each

@@ -33,6 +33,12 @@ class FakeRusthinq:
         self.forgotten: list[tuple[str, dict[str, Any]]] = []
         self.bridge = True
         """Whether the daemon was built with the LG bridge (`features.bridge`)."""
+        self.devices_read_fails = False
+        """When set, `GET /api/devices` answers 500."""
+        self.bridge_reply_delay = 0.0
+        """Seconds a `disable` request waits, after it took effect, before it is answered."""
+        self.bridge_sticks = False
+        """When set, `bridge/disable` is admitted but the bridge stays connected."""
         self.cloud_read_fails = False
         """When set, `GET /api/cloud` answers 500."""
         self.cloud_gate: asyncio.Event | None = None
@@ -174,6 +180,8 @@ class FakeRusthinq:
 
     async def _devices(self, request: web.Request) -> web.Response:
         self.device_reads += 1
+        if self.devices_read_fails:
+            return web.json_response({"error": "unavailable"}, status=500)
         return web.json_response(self.state())
 
     async def _presentation(self, request: web.Request) -> web.Response:
@@ -236,7 +244,10 @@ class FakeRusthinq:
         if action == "pair":
             info.update(bridgePaired=True, bridgeEnabled=False, bridged=False)
         elif action in ("enable", "disable"):
-            info.update(bridgeEnabled=action == "enable", bridged=action == "enable")
+            if not (action == "disable" and self.bridge_sticks):
+                info.update(bridgeEnabled=action == "enable", bridged=action == "enable")
         elif action == "unpair":
             info.update(bridgePaired=False, bridgeEnabled=False, bridged=False, bridgePending=False)
+        if action == "disable":
+            await asyncio.sleep(self.bridge_reply_delay)
         return web.json_response({"device": device})

@@ -22,6 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 class CoordinatorData:
     appliances: tuple[Appliance, ...]
     seen_sources: tuple[str, ...]  # who has asked the DNS responder recently
+    recent_names: tuple[str, ...]  # what they asked for, the latest first
 
 
 class LgLocalManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
@@ -47,4 +48,6 @@ class LgLocalManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             ) from err
         except RouterError as err:
             raise UpdateFailed(f"Could not read the router: {err}") from err
-        return CoordinatorData(tuple(appliances), self.responder.seen_sources)
+        return CoordinatorData(
+            tuple(appliances), self.responder.seen_sources, self.responder.recent_names
+        )

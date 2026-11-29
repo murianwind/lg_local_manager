@@ -418,6 +418,12 @@
           "study": "Study",
           "auto_temp": "Auto temperature"
         }
+      },
+      "appliance_link": {
+        "name": "rusthinq appliance",
+        "state": {
+          "none": "Not linked"
+        }
       }
     },
     "humidifier": {

@@ -137,6 +137,23 @@ Feature: LG 기기용 DNS 응답기
     When "common.lgthinq.com" 의 "A" 를 질의한다
     Then 응답기가 본 출발지에 "127.0.0.1" 이 있다
 
+  Scenario: 질의된 이름을 최근 것부터 기록해 둔다
+    When 이름 "common.lgthinq.com", "www.example.com" 을 차례로 질의한다
+    Then 기록된 이름은 "www.example.com, common.lgthinq.com" 이다
+
+  Scenario: 같은 이름을 다시 물으면 한 번만 기록하고 가장 최근으로 옮긴다
+    When 이름 "a.lgthinq.com", "b.lgthinq.com", "A.LGThinQ.com" 을 차례로 질의한다
+    Then 기록된 이름은 "a.lgthinq.com, b.lgthinq.com" 이다
+
+  Scenario: 허용되지 않은 출발지의 질의 이름은 기록하지 않는다
+    Given 허용된 출발지는 "10.0.0.0/8" 이다
+    When 이름 "common.lgthinq.com" 을 차례로 질의한다
+    Then 기록된 이름이 없다
+
+  Scenario: 기록하는 이름은 최근 50개까지이다
+    When 서로 다른 이름 51개를 차례로 질의한다
+    Then 기록된 이름은 50개이고 가장 오래된 이름은 없다
+
   Scenario: 응답기는 시작하면 실행 중이고 멈추면 실행 중이 아니다
     When 응답기를 시작했다가 멈춘다
     Then 시작 전에는 실행 중이 아니었다
