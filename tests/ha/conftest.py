@@ -12,6 +12,7 @@ import io
 import socket
 import tarfile
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -25,6 +26,7 @@ from custom_components.lg_local_manager.const import (
     CONF_ALLOWED_SOURCES,
     CONF_DNS_PORT,
     CONF_HTTPS_PORT,
+    CONF_LINKS,
     CONF_MQTT_PORT,
     CONF_PASSWORD,
     CONF_SERVER_IP,
@@ -38,6 +40,7 @@ from custom_components.lg_local_manager.const import (
 from custom_components.lg_local_manager.dns_responder import DnsResponder
 from custom_components.lg_local_manager.rusthinq import scripts
 from tests.ha.fake_rusthinq import FakeRusthinq
+from tests.ha.helpers import NOTIFY, flip, switch_state
 
 
 def free_ports(count: int) -> list[int]:
@@ -95,6 +98,7 @@ def ha():
         daemon_builds=0,
         busy_daemon_port=None,
         responder_starts=0,
+        links={},  # router MAC -> rusthinq device id, saved in the entry's options
         busy_daemon_ports=[],  # what the set-up screen's port check reports
         checked_ports=None,
     )
@@ -212,6 +216,7 @@ def make_entry(hass, router, ha):
             options={
                 CONF_DNS_PORT: ha.busy_port if ha.busy_port is not None else 0,
                 **_daemon_port_options(ha),
+                **({CONF_LINKS: dict(ha.links)} if ha.links else {}),
             },
         )
         entry.add_to_hass(hass)
@@ -286,3 +291,75 @@ def _remove_entry(hass, run, ha):
 def _form_error(ctx, error):
     assert ctx.result["type"] is FlowResultType.FORM, ctx.result
     assert ctx.result["errors"]["base"] == error
+
+
+@pytest.fixture
+def notifications():
+    return []
+
+
+@when(parsers.parse('관리자가 가전 "{mac}" 의 스위치를 켠다'))
+def _admin_on(hass, run, ha, ctx, notifications, hass_admin_user, mac):
+    _call(hass, run, ha, ctx, notifications, "turn_on", mac, hass_admin_user, expect_error=False)
+
+
+@when(parsers.parse('관리자가 가전 "{mac}" 의 스위치를 끈다'))
+def _admin_off(hass, run, ha, ctx, notifications, hass_admin_user, mac):
+    _call(hass, run, ha, ctx, notifications, "turn_off", mac, hass_admin_user, expect_error=False)
+
+
+@when(parsers.parse('관리자가 가전 "{mac}" 의 스위치를 켜려 하면'))
+def _admin_try_on(hass, run, ha, ctx, notifications, hass_admin_user, mac):
+    _call(hass, run, ha, ctx, notifications, "turn_on", mac, hass_admin_user, expect_error=True)
+
+
+@when(parsers.parse('관리자가 아닌 사용자가 가전 "{mac}" 의 스위치를 켜려 하면'))
+def _regular_try_on(hass, run, ha, ctx, notifications, hass_owner_user, mac):
+    # The first user of an instance is its owner, who is an administrator: have one already.
+    user = run(hass.auth.async_create_user("Regular", group_ids=["system-users"]))
+    _call(hass, run, ha, ctx, notifications, "turn_on", mac, user, expect_error=True)
+
+
+@then(parsers.parse('가전 "{mac}" 의 스위치는 켜져 있다'))
+def _switch_on(hass, ha, mac):
+    assert switch_state(hass, ha, mac) == "on"
+
+
+@then(parsers.parse('가전 "{mac}" 의 스위치는 꺼져 있다'))
+def _switch_off(hass, ha, mac):
+    assert switch_state(hass, ha, mac) == "off"
+
+
+@then(parsers.parse('가전 "{mac}" 의 스위치는 사용할 수 없다'))
+def _switch_unavailable(hass, ha, mac):
+    assert switch_state(hass, ha, mac) == "unavailable"
+
+
+@then(parsers.parse('가전 "{mac}" 에 대한 재연결 안내 알림이 만들어졌다'))
+def _reconnect_notified(notifications, mac):
+    assert any(mac in (notification_id or "") for notification_id in notifications)
+
+
+def _call(hass, run, ha, ctx, notifications, service, mac, user, *, expect_error):
+    async def go():
+        with patch(
+            NOTIFY,
+            side_effect=lambda _hass, _message, title=None, notification_id=None: (
+                notifications.append(notification_id)
+            ),
+        ):
+            await flip(hass, ha, service, mac, user)
+
+    ctx.error = None
+    try:
+        run(go())
+    except Exception as err:
+        if not expect_error:
+            raise
+        ctx.error = err
+    run(hass.async_block_till_done())
+
+
+@when(parsers.parse('관리자가 가전 "{mac}" 의 스위치를 끄려 하면'))
+def _admin_try_off(hass, run, ha, ctx, notifications, hass_admin_user, mac):
+    _call(hass, run, ha, ctx, notifications, "turn_off", mac, hass_admin_user, expect_error=True)

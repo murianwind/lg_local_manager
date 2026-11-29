@@ -33,6 +33,8 @@ class FakeRusthinq:
         self.forgotten: list[tuple[str, dict[str, Any]]] = []
         self.bridge = True
         """Whether the daemon was built with the LG bridge (`features.bridge`)."""
+        self.bridge_sticks = False
+        """When set, `bridge/disable` is admitted but the bridge stays connected."""
         self.cloud_read_fails = False
         """When set, `GET /api/cloud` answers 500."""
         self.cloud_gate: asyncio.Event | None = None
@@ -236,7 +238,8 @@ class FakeRusthinq:
         if action == "pair":
             info.update(bridgePaired=True, bridgeEnabled=False, bridged=False)
         elif action in ("enable", "disable"):
-            info.update(bridgeEnabled=action == "enable", bridged=action == "enable")
+            if not (action == "disable" and self.bridge_sticks):
+                info.update(bridgeEnabled=action == "enable", bridged=action == "enable")
         elif action == "unpair":
             info.update(bridgePaired=False, bridgeEnabled=False, bridged=False, bridgePending=False)
         return web.json_response({"device": device})

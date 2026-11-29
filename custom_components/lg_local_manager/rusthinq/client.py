@@ -276,6 +276,10 @@ class ManagementClient:
             self._status = None
             self._schedule_status(STATUS_INTERVAL)
 
+    async def refresh(self) -> None:
+        """Read the devices from the daemon now, instead of waiting for the next periodic read."""
+        await self._read_devices()
+
     async def _read_devices(self) -> dict[str, Any] | None:
         """`/api/devices`, which also refreshes `devices`, `features` and the sessions; None if it failed."""
         try:

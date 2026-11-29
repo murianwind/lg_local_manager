@@ -418,6 +418,12 @@
           "study": "스터디바람",
           "auto_temp": "자동온도바람"
         }
+      },
+      "appliance_link": {
+        "name": "rusthinq 가전",
+        "state": {
+          "none": "연결 안 함"
+        }
       }
     },
     "humidifier": {

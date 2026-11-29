@@ -16,6 +16,7 @@ CONF_UPSTREAM_DNS = "upstream_dns"  # where every other name is forwarded
 CONF_ALLOWED_SOURCES = "allowed_sources"  # networks the DNS responder answers
 
 # Config entry options.
+CONF_LINKS = "links"  # router MAC -> the rusthinq device id of the same appliance
 CONF_DNS_PORT = "dns_port"
 DEFAULT_DNS_PORT = 53
 DNS_HOST = "0.0.0.0"
