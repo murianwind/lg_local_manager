@@ -164,6 +164,19 @@ def _try_build(ctx, setup):
         ctx.error = err
 
 
+@when("응답기를 시작했다가 멈춘다")
+def _start_and_stop(ctx, setup):
+    async def main():
+        responder = DnsResponder(_config(setup, 53), host="127.0.0.1", port=0)
+        before = responder.running
+        await responder.start()
+        during = responder.running
+        await responder.stop()
+        return SimpleNamespace(before=before, during=during, after=responder.running)
+
+    ctx.result = asyncio.run(main())
+
+
 @when("응답기를 시작하려 하면")
 def _try_start(ctx, setup):
     async def main():
@@ -220,6 +233,21 @@ def _source_verdict(setup, source, result):
 @then("상위 DNS에 질의가 갔다")
 def _upstream_was_asked(ctx):
     assert len(ctx.result.upstream_queried) == 1
+
+
+@then("시작 전에는 실행 중이 아니었다")
+def _not_running_before(ctx):
+    assert ctx.result.before is False
+
+
+@then("시작한 뒤에는 실행 중이었다")
+def _running_during(ctx):
+    assert ctx.result.during is True
+
+
+@then("멈춘 뒤에는 실행 중이 아니다")
+def _not_running_after(ctx):
+    assert ctx.result.after is False
 
 
 @then("깨진 패킷에는 응답이 오지 않는다")

@@ -47,6 +47,10 @@ class DnsResponder:
         self._seen: dict[str, None] = {}
 
     @property
+    def running(self) -> bool:
+        return self._transport is not None
+
+    @property
     def port(self) -> int:
         """The port actually bound (useful when 0 was requested)."""
         assert self._transport is not None, "the responder is not running"

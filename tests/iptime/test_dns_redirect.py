@@ -6,12 +6,9 @@ import copy
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from tests.conftest import listed_macs as _macs
+
 scenarios("iptime/features/dns_redirect.feature")
-
-
-def _macs(router) -> list[str]:
-    return [device["mac"] for device in router.config["devices"]]
-
 
 # ---- Given -----------------------------------------------------------------------------------
 
@@ -22,14 +19,20 @@ def _scope(router, scope):
     router.config["devices"] = []
 
 
-@given(parsers.parse('대상 기기에 "{mac}" 가 이미 있다'))
-def _already_listed(router, mac):
-    router.config["devices"].append({"mac": mac, "desc": ""})
-
-
 @given("공유기의 대상 기기 목록에 MAC이 없는 항목이 있다")
 def _malformed_device(router):
     router.config["devices"] = [{"desc": "no mac here"}]
+
+
+@given(parsers.parse('DNS 리다이렉트가 켜져 있고 서버는 "{ip}" 이다'))
+def _redirect_on(router, ip):
+    router.config["enable"] = True
+    router.config["ip"] = ip
+
+
+@given("공유기의 리다이렉트 설정에 켜짐 여부가 없다")
+def _no_enable_field(router):
+    del router.config["enable"]
 
 
 @given("공유기가 설정 조회에 실패한다")
@@ -56,12 +59,6 @@ def _stations_with_junk(router):
 @given("공유기가 변경 요청을 무시한다")
 def _ignore_set(router):
     router.ignore_set = True
-
-
-@given("공유기에 다음 기기들이 연결되어 있다")
-def _stations(router, datatable):
-    header, *rows = datatable
-    router.set_stations([dict(zip(header, row, strict=True)) for row in rows])
 
 
 # ---- When ------------------------------------------------------------------------------------
@@ -91,6 +88,16 @@ def _try_unregister(router, ctx, run, mac):
     run(lambda manager, _client: manager.unregister(mac), expect_error=True)
 
 
+@when("리다이렉트 상태를 조회한다")
+def _status(run):
+    run(lambda manager, _client: manager.status())
+
+
+@when("리다이렉트 상태 조회를 시도하면")
+def _try_status(run):
+    run(lambda manager, _client: manager.status(), expect_error=True)
+
+
 @when("LG 기기 후보를 조회한다")
 def _candidates(run):
     run(lambda manager, _client: manager.list_candidates())
@@ -104,9 +111,29 @@ def _try_candidates(run):
 # ---- Then ------------------------------------------------------------------------------------
 
 
-@then(parsers.parse('대상 기기는 "{macs}" 만 있다'))
-def _devices_are(router, macs):
-    assert _macs(router) == macs.split(", ")
+@then(parsers.parse('결과는 "{outcome}" 이다'))
+def _changed(ctx, outcome):
+    assert ctx.result is (outcome == "변경됨")
+
+
+@then("상태는 켜져 있다")
+def _status_on(ctx):
+    assert ctx.result.enabled is True
+
+
+@then(parsers.parse('상태의 서버 주소는 "{ip}" 이다'))
+def _status_ip(ctx, ip):
+    assert ctx.result.server_ip == ip
+
+
+@then(parsers.parse('상태의 모드는 "{scope}" 이다'))
+def _status_scope(ctx, scope):
+    assert ctx.result.scope == scope
+
+
+@then(parsers.parse('상태의 대상 기기는 "{macs}" 이다'))
+def _status_devices(ctx, macs):
+    assert list(ctx.result.devices) == macs.split(", ")
 
 
 @then("대상 기기가 없다")
@@ -127,11 +154,6 @@ def _server_ip(router, ip):
 @then("알 수 없는 추가 설정 필드가 그대로 남아 있다")
 def _unknown_field_kept(router):
     assert router.config["future_field"] == 7
-
-
-@then("공유기에 변경 요청을 보내지 않았다")
-def _no_set(router):
-    assert router.set_calls() == []
 
 
 @then("마지막 변경 요청은 원래 설정(대상 기기 없음)을 되돌리는 것이다")

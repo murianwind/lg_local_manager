@@ -74,6 +74,34 @@ Feature: ipTIME DNS 리다이렉트 대상 기기 관리
     Then "VerificationError" 오류가 난다
     And 마지막 변경 요청은 원래 설정(대상 기기 없음)을 되돌리는 것이다
 
+  Scenario: 등록과 해제는 목록이 실제로 바뀌었는지 알려준다
+    When "20:3D:BD:DD:25:CB" 기기를 등록한다
+    Then 결과는 "변경됨" 이다
+    When "20:3D:BD:DD:25:CB" 기기를 등록한다
+    Then 결과는 "변경 없음" 이다
+    When "20:3D:BD:DD:25:CB" 기기를 해제한다
+    Then 결과는 "변경됨" 이다
+    When "20:3D:BD:DD:25:CB" 기기를 해제한다
+    Then 결과는 "변경 없음" 이다
+
+  Scenario: 리다이렉트 상태를 읽어서 알려준다
+    Given DNS 리다이렉트가 켜져 있고 서버는 "192.168.0.51" 이다
+    And 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
+    When 리다이렉트 상태를 조회한다
+    Then 상태는 켜져 있다
+    And 상태의 서버 주소는 "192.168.0.51" 이다
+    And 상태의 모드는 "list" 이다
+    And 상태의 대상 기기는 "20:3D:BD:DD:25:CB" 이다
+
+  Scenario: 리다이렉트 상태 조회는 공유기 설정을 바꾸지 않는다
+    When 리다이렉트 상태를 조회한다
+    Then 공유기에 변경 요청을 보내지 않았다
+
+  Scenario: 상태에 필요한 항목이 빠져 있으면 오류로 알린다
+    Given 공유기의 리다이렉트 설정에 켜짐 여부가 없다
+    When 리다이렉트 상태 조회를 시도하면
+    Then "RouterApiError" 오류가 난다
+
   Scenario: LG 기기 후보만 보여준다
     Given 공유기에 다음 기기들이 연결되어 있다
       | mac               | ip           | name                   |
