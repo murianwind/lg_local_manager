@@ -213,6 +213,9 @@ def _tear_down_entry(hass, ha):
     entry = ha.entry
     if entry is not None and entry.state is ConfigEntryState.LOADED:
         hass.loop.run_until_complete(hass.config_entries.async_unload(entry.entry_id))
+    elif entry is not None and entry.state is ConfigEntryState.FAILED_UNLOAD:
+        # What a scenario left running because the unload failed.
+        hass.loop.run_until_complete(integration.async_unload_entry(hass, entry))
     if ha.busy_socket is not None:
         ha.busy_socket.close()
 

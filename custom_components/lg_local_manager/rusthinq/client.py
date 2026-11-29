@@ -130,6 +130,11 @@ class ManagementClient:
     def presence_topic(self) -> str:
         return f"{self._prefix}/_producer/{SOURCE}"
 
+    @property
+    def running(self) -> bool:
+        """Whether the event stream task is running (between `start` and `stop`)."""
+        return self._runner is not None
+
     async def start(self) -> None:
         await self._presence(False)
         self._unsubscribe = await self._transport.subscribe(f"{self._prefix}/+/+/set", self._on_command)

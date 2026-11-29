@@ -7,6 +7,7 @@ import json
 import os
 import socket
 from pathlib import Path
+from unittest.mock import patch
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntryState
@@ -92,6 +93,13 @@ def _release_port_and_reload(hass, run, ha):
     run(hass.async_block_till_done())
 
 
+@when("플랫폼을 내리지 못하는 상태에서 통합을 내린다")
+def _unload_with_platforms_failing(hass, run, ha):
+    with patch.object(hass.config_entries, "async_unload_platforms", return_value=False):
+        run(hass.config_entries.async_unload(ha.entry.entry_id))
+    run(hass.async_block_till_done())
+
+
 @when("가짜 rusthinq 가 멈춘다")
 def _stop_fake(run, hass, fake_daemon):
     run(fake_daemon.stop())
@@ -118,6 +126,11 @@ def _management_answers(run, ha):
 def _process_ended(ha):
     assert ha.daemon_pid is not None, "the daemon never started"
     assert not _process_alive(ha.daemon_pid)
+
+
+@then("데몬 클라이언트는 계속 연결되어 있다")
+def _client_still_connected(ha):
+    assert ha.entry.runtime_data.client.running
 
 
 @then("포트 사용 불가 문제가 알려져 있다")

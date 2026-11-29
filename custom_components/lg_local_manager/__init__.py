@@ -200,9 +200,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: LgLocalManagerConfigEntr
 
 async def async_unload_entry(hass: HomeAssistant, entry: LgLocalManagerConfigEntry) -> bool:
     data = entry.runtime_data
-    await data.client.stop()
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        # Only now: an entry whose platforms stayed loaded must keep its working client.
+        await data.client.stop()
         await data.hub.async_stop()
         await data.daemon.async_stop()
         await data.responder.stop()
