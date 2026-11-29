@@ -14,6 +14,9 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import LgLocalManagerConfigEntry
 from .const import DOMAIN
 from .coordinator import LgLocalManagerCoordinator
+from .rusthinq.platform import platform_setup
+
+_register_appliance_entities = platform_setup(__name__)
 
 
 async def async_setup_entry(
@@ -21,6 +24,7 @@ async def async_setup_entry(
     entry: LgLocalManagerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    await _register_appliance_entities(hass, entry, async_add_entities)
     async_add_entities([SeenSourcesSensor(entry.runtime_data.coordinator, entry)])
 
 

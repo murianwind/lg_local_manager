@@ -2,3 +2,6 @@
 pytest-homeassistant-custom-component
 pytest-bdd
 ruff
+# The tests run the real daemon; keep both equal to custom_components/lg_local_manager/manifest.json.
+rusthinq==0.2.9
+ildevice-homeassistant==0.2.4

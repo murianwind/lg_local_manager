@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import socket
 from unittest.mock import patch
 
 import pytest
@@ -65,28 +64,6 @@ async def _flip(hass, ha, service: str, mac: str, user) -> None:
 @given("공유기 DNS 리다이렉트가 꺼져 있다")
 def _redirect_off(router):
     router.config["enable"] = False
-
-
-@given("통합에 저장된 비밀번호가 공유기의 것과 다르다")
-def _stale_password(ha):
-    ha.stored_password = "an-old-password"
-
-
-@given("응답기가 쓸 포트를 다른 프로그램이 이미 쓰고 있다")
-def _port_taken(ha):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind(("0.0.0.0", 0))
-    ha.busy_socket = sock
-    ha.busy_port = sock.getsockname()[1]
-
-
-@given("통합이 설정되어 있다")
-def _set_up(hass, run, ha, make_entry):
-    entry = make_entry()
-    run(hass.config_entries.async_setup(entry.entry_id))
-    run(hass.async_block_till_done())
-    if entry.state is ConfigEntryState.LOADED:
-        ha.responder = entry.runtime_data.responder
 
 
 # ---- When ------------------------------------------------------------------------------------
@@ -172,19 +149,9 @@ def _switches_exist_for(hass, ha, macs):
     assert _switch_macs(hass, ha) == sorted(macs.split(", "))
 
 
-@then("항목은 불러와진 상태다")
-def _loaded(ha):
-    assert ha.entry.state is ConfigEntryState.LOADED
-
-
 @then("항목은 설정 오류 상태다")
 def _setup_error(ha):
     assert ha.entry.state is ConfigEntryState.SETUP_ERROR
-
-
-@then("항목은 재시도 상태다")
-def _setup_retry(ha):
-    assert ha.entry.state is ConfigEntryState.SETUP_RETRY
 
 
 @then("재인증 흐름이 시작되어 있다")
@@ -215,12 +182,6 @@ def _switch_unavailable(hass, ha, mac):
 @then(parsers.parse('가전 "{mac}" 에 대한 재연결 안내 알림이 만들어졌다'))
 def _reconnect_notified(notifications, mac):
     assert any(mac in (notification_id or "") for notification_id in notifications)
-
-
-@then("응답기는 멈춰 있다")
-def _responder_stopped(ha):
-    assert ha.responder is not None
-    assert ha.responder.running is False
 
 
 @then(parsers.parse('질의 출발지 센서는 {count:d}개를 보이고 "{ip}" 이 포함된다'))

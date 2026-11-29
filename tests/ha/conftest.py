@@ -7,22 +7,61 @@ anything.
 
 from __future__ import annotations
 
+import contextlib
+import io
+import socket
+import tarfile
 from types import SimpleNamespace
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
+from pytest_bdd import given, then
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+import custom_components.lg_local_manager as integration
 from custom_components.lg_local_manager.const import (
     CONF_ALLOWED_SOURCES,
     CONF_DNS_PORT,
+    CONF_HTTPS_PORT,
+    CONF_MQTT_PORT,
     CONF_PASSWORD,
     CONF_SERVER_IP,
+    CONF_THINQ1_HTTPS_PORT,
+    CONF_THINQ1_PORT,
     CONF_UPSTREAM_DNS,
     CONF_URL,
     CONF_USERNAME,
     DOMAIN,
 )
+from custom_components.lg_local_manager.dns_responder import DnsResponder
+from custom_components.lg_local_manager.rusthinq import scripts
+from tests.ha.fake_rusthinq import FakeRusthinq
+
+
+def free_ports(count: int) -> list[int]:
+    """Ports that were free a moment ago (the sockets are held until all are chosen)."""
+    with contextlib.ExitStack() as stack:
+        socks = [stack.enter_context(socket.socket()) for _ in range(count)]
+        for sock in socks:
+            sock.bind(("127.0.0.1", 0))
+        return [sock.getsockname()[1] for sock in socks]
+
+
+class StubDaemon:
+    """Stands in for `EmbeddedDaemon`: the entry talks to a fake rusthinq instead."""
+
+    version = "0.2.9"
+    lines = ()
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self.headers: dict[str, str] = {}
+
+    async def async_start(self) -> None:
+        pass
+
+    async def async_stop(self) -> None:
+        pass
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +87,94 @@ def ha():
         busy_socket=None,
         entry=None,
         responder=None,
+        real_daemon=False,  # run the rusthinq binary instead of the fake
+        daemon=None,
+        daemon_pid=None,
+        daemon_builds=0,
+        busy_daemon_port=None,
+        responder_starts=0,
     )
+
+
+def _scripts_tarball() -> bytes:
+    """A rusthinq-scripts release with no drivers: enough for the daemon to start."""
+    root = f"rusthinq-scripts-{scripts.COMMIT}"
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, data in (
+            (f"{root}/VERSION", f"{scripts.COMMIT} 2026-11-26\n".encode()),
+            (f"{root}/drivers/.keep", b""),
+            (f"{root}/modules/.keep", b""),
+        ):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def _offline_scripts(monkeypatch, hass, tmp_path):
+    """Tests stay offline and keep the daemon's files (CA, drivers) in a temporary directory."""
+    tarball = _scripts_tarball()
+
+    async def local(_http, ref=None):
+        return tarball
+
+    monkeypatch.setattr(scripts, "download", local)
+    monkeypatch.setattr(hass.config, "config_dir", str(tmp_path))
+
+
+@pytest.fixture
+def fake_daemon(hass, run, socket_enabled):
+    """A rusthinq management API on localhost, with no appliance until a scenario adds one."""
+    server = FakeRusthinq()
+    run(server.start())
+    yield server
+    run(server.stop())
+
+
+@pytest.fixture(autouse=True)
+def _daemon(monkeypatch, ha, fake_daemon):
+    """The entry runs the fake unless a scenario asks for the real binary."""
+    real = integration.EmbeddedDaemon
+
+    def build(hass, **kwargs):
+        ha.daemon_builds += 1
+        if not ha.real_daemon:
+            return StubDaemon(fake_daemon.url)
+        daemon = ha.daemon = real(hass, **kwargs)
+        start = daemon.async_start
+
+        async def recording_start():
+            await start()
+            ha.daemon_pid = int(daemon.pidfile.read_text())
+
+        daemon.async_start = recording_start
+        return daemon
+
+    monkeypatch.setattr(integration, "EmbeddedDaemon", build)
+
+
+@pytest.fixture(autouse=True)
+def _count_responder_starts(monkeypatch, ha):
+    start = DnsResponder.start
+
+    async def counting(self):
+        ha.responder_starts += 1
+        await start(self)
+
+    monkeypatch.setattr(DnsResponder, "start", counting)
+
+
+def _daemon_port_options(ha) -> dict[str, int]:
+    """Ports the real daemon can open in a test (the default 443 needs privileges and is shared)."""
+    https, mqtt, thinq1_https, thinq1 = free_ports(4)
+    return {
+        CONF_HTTPS_PORT: ha.busy_daemon_port if ha.busy_daemon_port is not None else https,
+        CONF_MQTT_PORT: mqtt,
+        CONF_THINQ1_HTTPS_PORT: thinq1_https,
+        CONF_THINQ1_PORT: thinq1,
+    }
 
 
 @pytest.fixture
@@ -68,7 +194,10 @@ def make_entry(hass, router, ha):
                 CONF_UPSTREAM_DNS: "210.220.163.82",
                 CONF_ALLOWED_SOURCES: ["127.0.0.0/8"],
             },
-            options={CONF_DNS_PORT: ha.busy_port if ha.busy_port is not None else 0},
+            options={
+                CONF_DNS_PORT: ha.busy_port if ha.busy_port is not None else 0,
+                **_daemon_port_options(ha),
+            },
         )
         entry.add_to_hass(hass)
         ha.entry = entry
@@ -86,3 +215,44 @@ def _tear_down_entry(hass, ha):
         hass.loop.run_until_complete(hass.config_entries.async_unload(entry.entry_id))
     if ha.busy_socket is not None:
         ha.busy_socket.close()
+
+
+# ---- steps that several features use ---------------------------------------------------------
+
+
+@given("통합이 설정되어 있다")
+def _set_up(hass, run, ha, make_entry):
+    entry = make_entry()
+    run(hass.config_entries.async_setup(entry.entry_id))
+    run(hass.async_block_till_done())
+    if entry.state is ConfigEntryState.LOADED:
+        ha.responder = entry.runtime_data.responder
+
+
+@then("항목은 불러와진 상태다")
+def _loaded(ha):
+    assert ha.entry.state is ConfigEntryState.LOADED
+
+
+@then("항목은 재시도 상태다")
+def _setup_retry(ha):
+    assert ha.entry.state is ConfigEntryState.SETUP_RETRY
+
+
+@then("응답기는 멈춰 있다")
+def _responder_stopped(ha):
+    assert ha.responder is not None
+    assert ha.responder.running is False
+
+
+@given("통합에 저장된 비밀번호가 공유기의 것과 다르다")
+def _stale_password(ha):
+    ha.stored_password = "an-old-password"
+
+
+@given("응답기가 쓸 포트를 다른 프로그램이 이미 쓰고 있다")
+def _port_taken(ha):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("0.0.0.0", 0))
+    ha.busy_socket = sock
+    ha.busy_port = sock.getsockname()[1]
