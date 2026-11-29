@@ -37,6 +37,22 @@ def _fail_get(router):
     router.fail_get = True
 
 
+@given("공유기가 변경 직후의 확인 조회에 한 번 실패한다")
+def _fail_get_after_set(router):
+    router.fail_get_after_set = True
+
+
+@given("공유기가 기기 목록 대신 이상한 응답을 준다")
+def _weird_stations(router):
+    router.raw_stations = {"not": "a list"}
+
+
+@given("공유기 기기 목록에 정보가 없는 항목이 섞여 있다")
+def _stations_with_junk(router):
+    router.stations.append({"mac": "AA:BB:CC:00:00:01"})
+    router.stations.append("junk")
+
+
 @given("공유기가 변경 요청을 무시한다")
 def _ignore_set(router):
     router.ignore_set = True
@@ -69,9 +85,20 @@ def _unregister(router, ctx, run, mac):
     run(lambda manager, _client: manager.unregister(mac))
 
 
+@when(parsers.parse('"{mac}" 기기를 해제하려 하면'))
+def _try_unregister(router, ctx, run, mac):
+    ctx.before = copy.deepcopy(router.config)
+    run(lambda manager, _client: manager.unregister(mac), expect_error=True)
+
+
 @when("LG 기기 후보를 조회한다")
 def _candidates(run):
     run(lambda manager, _client: manager.list_candidates())
+
+
+@when("LG 기기 후보 조회를 시도하면")
+def _try_candidates(run):
+    run(lambda manager, _client: manager.list_candidates(), expect_error=True)
 
 
 # ---- Then ------------------------------------------------------------------------------------
@@ -80,6 +107,11 @@ def _candidates(run):
 @then(parsers.parse('대상 기기는 "{macs}" 만 있다'))
 def _devices_are(router, macs):
     assert _macs(router) == macs.split(", ")
+
+
+@then("대상 기기가 없다")
+def _no_devices(router):
+    assert _macs(router) == []
 
 
 @then("DNS 리다이렉트는 꺼져 있다")

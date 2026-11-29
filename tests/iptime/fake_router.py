@@ -40,9 +40,12 @@ class FakeRouter:
         self.login_attempts = 0
         self.fail_get = False
         self.ignore_set = False
+        self.fail_get_after_set = False  # the first write is followed by one failing read
+        self.raw_stations: Any = None  # when set, returned verbatim instead of `stations`
         self.expire_next = False
         self.base_url = ""
         self._token: str | None = None
+        self._fail_next_get = False
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._runner: web.AppRunner | None = None
@@ -110,23 +113,30 @@ class FakeRouter:
         handlers = {
             "network/dns/redirect/get": lambda _params: self._redirect_get(),
             "network/dns/redirect/set": self._redirect_set,
-            "network/interface/lan/stations": lambda _params: {
-                "result": copy.deepcopy(self.stations)
-            },
+            "network/interface/lan/stations": lambda _params: self._stations(),
         }
         handler = handlers.get(method)
         if handler is None:
             return web.json_response({"error": {"code": -32601, "message": "method not found"}})
         return web.json_response(handler(params))
 
+    def _stations(self) -> dict[str, Any]:
+        if self.raw_stations is not None:
+            return {"result": self.raw_stations}
+        return {"result": copy.deepcopy(self.stations)}
+
     def _redirect_get(self) -> dict[str, Any]:
-        if self.fail_get:
+        if self.fail_get or self._fail_next_get:
+            self._fail_next_get = False
             return {"error": {"code": -32000, "message": "internal failure"}}
         return {"result": {"config": copy.deepcopy(self.config), "router_dns": "210.220.163.82"}}
 
     def _redirect_set(self, params: Any) -> dict[str, Any]:
         if not self.ignore_set:
             self.config = copy.deepcopy(params)
+        if self.fail_get_after_set:
+            self.fail_get_after_set = False
+            self._fail_next_get = True
         return {"result": "done"}
 
     def _login(self, params: Any) -> web.Response:

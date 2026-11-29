@@ -58,20 +58,17 @@ class DnsRedirectManager:
         mac = normalize_mac(mac)
         async with self._lock:
             config = await self._read()
-            if config["scope"] != _SCOPE_LIST:
-                raise UnsafeScopeError(
-                    "DNS redirect applies to every device; "
-                    "switch the router to its device list first"
-                )
+            _require_list_scope(config)
             if mac in _macs(config):
                 return
             await self._write(config, [*config["devices"], {"mac": mac, "desc": ""}])
 
     async def unregister(self, mac: str) -> None:
-        """Remove a device from the redirect list."""
+        """Remove a device from the redirect list. Refuses when the router redirects every device."""
         mac = normalize_mac(mac)
         async with self._lock:
             config = await self._read()
+            _require_list_scope(config)
             if mac not in _macs(config):
                 return
             remaining = [d for d in config["devices"] if _mac_of(d) != mac]
@@ -80,10 +77,9 @@ class DnsRedirectManager:
     async def list_candidates(self) -> list[Station]:
         """Devices on the LAN whose name says they are LG appliances."""
         rows = await self._client.call(_STATIONS)
-        stations = [
-            Station(row["mac"], row["info"].get("ip", ""), row["info"].get("name", ""))
-            for row in rows
-        ]
+        if not isinstance(rows, list):
+            raise RouterApiError("The router's device list has an unexpected shape")
+        stations = [station for row in rows if (station := _station_from(row)) is not None]
         return [s for s in stations if s.name.upper().startswith(_LG_NAME_PREFIXES)]
 
     async def _read(self) -> dict[str, Any]:
@@ -96,12 +92,37 @@ class DnsRedirectManager:
     async def _write(self, original: dict[str, Any], devices: list[dict[str, Any]]) -> None:
         updated = {**original, "devices": devices}
         await self._client.call(_SET, updated)
-        if _same_settings(await self._read(), updated):
+        try:
+            actual = await self._read()
+        except RouterError:
+            await self._restore(original)
+            raise
+        if _same_settings(actual, updated):
             return
-        # Best effort: put back what was there before, then report the failure.
+        await self._restore(original)
+        raise VerificationError("The router did not keep the new DNS redirect list")
+
+    async def _restore(self, original: dict[str, Any]) -> None:
+        """Best effort: put back what was there before a write that could not be confirmed."""
         with contextlib.suppress(RouterError):
             await self._client.call(_SET, original)
-        raise VerificationError("The router did not keep the new DNS redirect list")
+
+
+def _require_list_scope(config: dict[str, Any]) -> None:
+    if config["scope"] != _SCOPE_LIST:
+        raise UnsafeScopeError(
+            "DNS redirect applies to every device; switch the router to its device list first"
+        )
+
+
+def _station_from(row: Any) -> Station | None:
+    """A row without a MAC and an info block cannot be a candidate, so it is left out."""
+    if not isinstance(row, dict) or not isinstance(row.get("mac"), str):
+        return None
+    info = row.get("info")
+    if not isinstance(info, dict):
+        return None
+    return Station(row["mac"], str(info.get("ip", "")), str(info.get("name", "")))
 
 
 def _has_expected_shape(config: Any) -> bool:

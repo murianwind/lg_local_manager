@@ -43,6 +43,19 @@ Feature: ipTIME DNS 리다이렉트 대상 기기 관리
     Then "UnsafeScopeError" 오류가 난다
     And 공유기에 변경 요청을 보내지 않았다
 
+  Scenario: 전체 적용 모드에서는 해제도 거부한다
+    Given 공유기가 "all" 모드이고 대상 기기가 없다
+    When "20:3D:BD:DD:25:CB" 기기를 해제하려 하면
+    Then "UnsafeScopeError" 오류가 난다
+    And 공유기에 변경 요청을 보내지 않았다
+
+  Scenario: 변경 직후 확인 조회에 실패하면 원래 설정으로 복구를 시도한다
+    Given 공유기가 변경 직후의 확인 조회에 한 번 실패한다
+    When "20:3D:BD:DD:25:CB" 기기를 등록하려 하면
+    Then "RouterApiError" 오류가 난다
+    And 마지막 변경 요청은 원래 설정(대상 기기 없음)을 되돌리는 것이다
+    And 대상 기기가 없다
+
   Scenario: 설정을 읽지 못하면 변경하지 않는다
     Given 공유기가 설정 조회에 실패한다
     When "20:3D:BD:DD:25:CB" 기기를 등록하려 하면
@@ -70,3 +83,16 @@ Feature: ipTIME DNS 리다이렉트 대상 기기 관리
       | 00:1E:06:43:4D:1C | 192.168.0.51 | Home Assistant         |
     When LG 기기 후보를 조회한다
     Then 후보는 "LGE_AC2_open, LG_Smart_Laundry2_open" 이다
+
+  Scenario: 기기 목록 응답이 목록이 아니면 후보 조회를 거부한다
+    Given 공유기가 기기 목록 대신 이상한 응답을 준다
+    When LG 기기 후보 조회를 시도하면
+    Then "RouterApiError" 오류가 난다
+
+  Scenario: 쓸 수 없는 항목은 후보에서 제외한다
+    Given 공유기에 다음 기기들이 연결되어 있다
+      | mac               | ip          | name         |
+      | 20:3D:BD:DD:25:CB | 192.168.0.2 | LGE_AC2_open |
+    And 공유기 기기 목록에 정보가 없는 항목이 섞여 있다
+    When LG 기기 후보를 조회한다
+    Then 후보는 "LGE_AC2_open" 이다
