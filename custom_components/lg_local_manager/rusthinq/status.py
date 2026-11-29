@@ -1,0 +1,303 @@
+# Adapted from rusthinq-local (https://github.com/3735943886/rusthinq-local), GPL-2.0-or-later.
+# Changes: package and domain renamed, the config entry type replaced by this integration's.
+
+"""rusthinq's own entities, beside the IL ones the ildevice hub creates.
+
+Each device: diagnostic entities for whether it is connected locally, its LG bridge, its driver and its firmware, as
+rusthinq's `/api/devices` describes them (`client.ManagementClient.devices`), and, with the LG bridge, the controls the
+rusthinq dashboard has for it (enable/disable switch, pair and unpair buttons). They join the Home Assistant device the
+hub creates for the same id (the IL id is rusthinq's device id), and create it, named after rusthinq's name for the
+device, when the device has no driver output yet.
+
+The daemon: an "LG account" sensor on the rusthinq service device (signing in and out is in the options flow).
+
+All are unavailable while the daemon is unreachable.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from homeassistant.components.button import ButtonEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
+from homeassistant.helpers.entity import Entity
+
+from ..const import DOMAIN
+from .client import ManagementError
+
+PLATFORMS = ("binary_sensor", "button", "sensor", "switch")
+"""The (ildevice) platforms that also carry these entities."""
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+    from .. import LgLocalManagerConfigEntry
+    from .client import ManagementClient
+
+
+def _signal(entry_id: str) -> str:
+    return f"{DOMAIN}_status_{entry_id}"
+
+
+def service_device(entry: LgLocalManagerConfigEntry) -> DeviceInfo:
+    """The device that stands for the daemon itself."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="rusthinq",
+        manufacturer="rusthinq",
+        model="Embedded daemon",
+        sw_version=entry.runtime_data.daemon.version,
+        entry_type=DeviceEntryType.SERVICE,
+        configuration_url="https://github.com/3735943886/rusthinq",
+    )
+
+
+def _device_info(client: ManagementClient, device: str) -> DeviceInfo:
+    """The device as the ildevice entities describe it (name, vendor and model from its descriptor), so neither
+    overwrites the other; rusthinq's own data for a device without a descriptor (no driver)."""
+    info = client.devices.get(device) or {}
+    model = info.get("modelName") or info.get("model") or None
+    if (desc := client.descriptor(device)) is not None:
+        return DeviceInfo(identifiers={(DOMAIN, device)},
+                          name=desc.get("label") or desc.get("model") or device,
+                          manufacturer=desc.get("vendor"), model=desc.get("model"))
+    return DeviceInfo(identifiers={(DOMAIN, device)}, name=info.get("name") or model or device, manufacturer="LG",
+                      model=model)
+
+
+class DeviceStatus:
+    """Creates the status entities of each device as it first appears, and tells them when anything changed."""
+
+    def __init__(self, hass: HomeAssistant, entry: LgLocalManagerConfigEntry, client: ManagementClient) -> None:
+        self._hass = hass
+        self._entry = entry
+        self.client = client
+        self._adders: dict[str, AddEntitiesCallback] = {}
+        self._known: set[str] = set()
+        self._bridge_known: set[str] = set()
+        self._account_added = False
+
+    def start(self) -> Callable[[], None]:
+        return self.client.add_listener(self._changed)
+
+    def register_platform(self, platform: str, add_entities: AddEntitiesCallback) -> None:
+        self._adders[platform] = add_entities
+        self._changed()
+
+    @callback
+    def _changed(self) -> None:
+        if set(PLATFORMS) <= self._adders.keys():
+            bridge = bool(self.client.features.get("bridge"))
+            if bridge and not self._account_added:
+                self._account_added = True
+                self._adders["binary_sensor"]([Account(self)])
+            for device in self.client.devices:
+                if device not in self._known:
+                    self._known.add(device)
+                    self._adders["binary_sensor"]([LocalConnection(self, device)])
+                    self._adders["sensor"]([Driver(self, device), Firmware(self, device)])
+                if bridge and device not in self._bridge_known:
+                    self._bridge_known.add(device)
+                    self._adders["binary_sensor"]([Bridge(self, device)])
+                    self._adders["switch"]([BridgeSwitch(self, device)])
+                    self._adders["button"]([BridgeButton(self, device, "pair"), BridgeButton(self, device, "unpair")])
+        async_dispatcher_send(self._hass, _signal(self._entry.entry_id))
+
+    def info(self, device: str) -> dict[str, Any] | None:
+        return self.client.devices.get(device) if self.client.connected.is_set() else None
+
+    @property
+    def signed_in(self) -> bool:
+        return self.client.connected.is_set() and bool(self.client.account.get("loggedIn"))
+
+    async def bridge(self, device: str, action: str) -> None:
+        try:
+            await self.client.bridge(device, action)
+        except ManagementError as err:
+            raise HomeAssistantError(f"LG bridge {action} failed: {err}") from err
+
+
+class StatusEntity(Entity):
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    key = ""
+
+    def __init__(self, status: DeviceStatus, device: str) -> None:
+        self._status = status
+        self._device = device
+        self._attr_unique_id = f"{device}-rusthinq-{self.key}"
+        self._attr_device_info = _device_info(status.client, device)
+
+    @property
+    def info(self) -> dict[str, Any]:
+        return self._status.info(self._device) or {}
+
+    @property
+    def available(self) -> bool:
+        return self._status.info(self._device) is not None
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, _signal(self._status._entry.entry_id), self.async_write_ha_state
+        ))
+
+
+class LocalConnection(StatusEntity, BinarySensorEntity):
+    key = "local"
+    _attr_translation_key = "status_local_connection"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.info.get("online"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"platform": self.info.get("platform") or None}
+
+
+class Bridge(StatusEntity, BinarySensorEntity):
+    key = "bridge"
+    _attr_translation_key = "status_lg_bridge"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.info.get("bridged"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        info = self.info
+        return {"enabled": bool(info.get("bridgeEnabled")), "paired": bool(info.get("bridgePaired")),
+                "pending": bool(info.get("bridgePending")), "error": info.get("bridgeError")}
+
+
+class Driver(StatusEntity, SensorEntity):
+    """The device's driver: loaded, failed, none (online without one: no file for its model, or it did not compile),
+    or offline (rusthinq attaches a driver only while the device is connected). A binary problem sensor until 0.1.6,
+    see `RETIRED_ENTITIES`."""
+
+    key = "driver"
+    _attr_translation_key = "status_driver"
+    _attr_device_class = SensorDeviceClass.ENUM
+    def __init__(self, status: DeviceStatus, device: str) -> None:
+        super().__init__(status, device)
+        self._attr_options = ["loaded", "none", "faulted", "offline"]
+
+    @property
+    def native_value(self) -> str:
+        info = self.info
+        if info.get("scriptFaulted"):
+            return "faulted"
+        if info.get("mapped"):
+            return "loaded"
+        return "none" if info.get("online") else "offline"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """`model` is the name rusthinq looks the driver up by (`<model>.rhai`), which the device's model (its
+        `modelName`) may not show; `file` is the driver loaded, None without one."""
+        driver = self.info.get("driver")
+        return {"model": self.info.get("model") or None,
+                "file": driver.get("file") if isinstance(driver, dict) else None}
+
+
+class Firmware(StatusEntity, SensorEntity):
+    key = "firmware"
+    _attr_translation_key = "status_firmware"
+
+    @property
+    def native_value(self) -> str | None:
+        return self.info.get("swVersion") or None
+
+
+class Account(BinarySensorEntity):
+    """Signed in to LG, on the rusthinq service device."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "status_lg_account"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, status: DeviceStatus) -> None:
+        self._status = status
+        self._attr_unique_id = f"{status._entry.entry_id}-lg-account"
+        self._attr_device_info = service_device(status._entry)
+
+    @property
+    def available(self) -> bool:
+        return self._status.client.connected.is_set()
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._status.client.account.get("loggedIn"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        account = self._status.client.account
+        return {"country": account.get("country"), "error": account.get("error"), "busy": bool(account.get("busy"))}
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, _signal(self._status._entry.entry_id), self.async_write_ha_state
+        ))
+
+
+class BridgeSwitch(StatusEntity, SwitchEntity):
+    """Whether rusthinq keeps this device's LG bridge connected (enable/disable); only for a paired device."""
+
+    key = "bridge-enabled"
+    _attr_translation_key = "status_lg_bridge"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:cloud-sync"
+
+    @property
+    def available(self) -> bool:
+        info = self._status.info(self._device)
+        return info is not None and bool(info.get("bridgePaired"))
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.info.get("bridgeEnabled"))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._status.bridge(self._device, "enable")
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._status.bridge(self._device, "disable")
+
+
+class BridgeButton(StatusEntity, ButtonEntity):
+    """Register the device with the LG account (pair) or remove it (unpair, also what settles a pending pair)."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, status: DeviceStatus, device: str, action: str) -> None:
+        self.key = f"bridge-{action}"
+        self._action = action
+        self._attr_translation_key = f"status_{action}"
+        self._attr_icon = "mdi:cloud-plus" if action == "pair" else "mdi:cloud-remove"
+        super().__init__(status, device)
+
+    @property
+    def available(self) -> bool:
+        info = self._status.info(self._device)
+        if info is None:
+            return False
+        registered = bool(info.get("bridgePaired") or info.get("bridgePending"))
+        if self._action == "pair":
+            return not registered and self._status.signed_in
+        return registered
+
+    async def async_press(self) -> None:
+        await self._status.bridge(self._device, self._action)

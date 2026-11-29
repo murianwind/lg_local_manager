@@ -1,14 +1,21 @@
 {
   "domain": "lg_local_manager",
   "name": "LG Local Manager",
-  "codeowners": ["@murianwind"],
+  "codeowners": [
+    "@murianwind"
+  ],
   "config_flow": true,
-  "dependencies": ["network"],
+  "dependencies": [
+    "network"
+  ],
   "documentation": "https://github.com/murianwind/lg_local_manager",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/murianwind/lg_local_manager/issues",
-  "requirements": [],
+  "requirements": [
+    "ildevice-homeassistant==0.2.4",
+    "rusthinq==0.2.9"
+  ],
   "single_config_entry": true,
   "version": "0.1.0"
 }

@@ -32,3 +32,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## rusthinq-local (GPL-2.0-or-later)
+
+`custom_components/lg_local_manager/rusthinq/` and the thin platform modules next to it
+(`climate.py`, `fan.py`, and so on) are adapted from
+[rusthinq-local](https://github.com/3735943886/rusthinq-local), the Home Assistant integration
+that runs the [rusthinq](https://github.com/3735943886/rusthinq) daemon. It is licensed under
+GPL-2.0-or-later, like this project; each adapted file says so in its first lines. Changes: the
+package and domain were renamed, the config entry type is this integration's, and the parts this
+integration does not use (backup, migration, diagnostics download, LG sign-in for now) were left
+out. At run time the integration installs the `rusthinq` package (the daemon binaries) and
+`ildevice-homeassistant` from PyPI and downloads the driver scripts of
+[rusthinq-scripts](https://github.com/3735943886/rusthinq-scripts).

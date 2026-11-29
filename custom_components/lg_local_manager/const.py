@@ -19,4 +19,18 @@ CONF_DNS_PORT = "dns_port"
 DEFAULT_DNS_PORT = 53
 DNS_HOST = "0.0.0.0"
 
+# The embedded rusthinq: the ports appliances connect to. They always open HTTPS on 443 and
+# reach MQTT on 8883 (the daemon advertises that whatever port it listens on).
+CONF_HTTPS_PORT = "https_port"
+CONF_MQTT_PORT = "mqtt_port"
+CONF_THINQ1_HTTPS_PORT = "thinq1_https_port"
+CONF_THINQ1_PORT = "thinq1_port"
+DEFAULT_PORTS = {
+    CONF_HTTPS_PORT: 443,
+    CONF_MQTT_PORT: 8883,
+    CONF_THINQ1_HTTPS_PORT: 46030,
+    CONF_THINQ1_PORT: 47878,
+}
+DEFAULT_PREFIX = "rusthinq"  # the IL prefix of the daemon's devices
+
 UPDATE_INTERVAL = timedelta(seconds=30)

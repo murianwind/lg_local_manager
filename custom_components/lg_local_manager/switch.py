@@ -20,6 +20,9 @@ from .coordinator import LgLocalManagerCoordinator
 from .iptime import RouterError, UnsafeScopeError
 from .notifications import async_notify_reconnect
 from .registration import Appliance, BridgeError, NotReadyError, Result
+from .rusthinq.platform import platform_setup
+
+_register_appliance_entities = platform_setup(__name__)
 
 
 async def async_setup_entry(
@@ -27,6 +30,7 @@ async def async_setup_entry(
     entry: LgLocalManagerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    await _register_appliance_entities(hass, entry, async_add_entities)
     coordinator = entry.runtime_data.coordinator
     known: set[str] = set()
 
