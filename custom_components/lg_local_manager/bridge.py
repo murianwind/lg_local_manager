@@ -82,10 +82,11 @@ class RusthinqBridge:
         try:
             async with asyncio.timeout(BRIDGE_TIMEOUT):
                 while True:
-                    await client.refresh()
-                    info = client.devices.get(device)
-                    if info is None or not info.get("bridged"):
-                        return True
+                    with contextlib.suppress(ManagementError):  # try again until the time is up
+                        await client.refresh()
+                        info = client.devices.get(device)
+                        if info is None or not info.get("bridged"):
+                            return True
                     await asyncio.sleep(_POLL)
         except TimeoutError:
             return False

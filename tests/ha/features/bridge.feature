@@ -128,3 +128,22 @@ Feature: 가전과 rusthinq 가전의 연결, 그리고 안전한 등록 해제
     When 관리자가 가전 "20:3D:BD:DD:25:CB" 의 스위치를 끈다
     Then rusthinq 에는 브릿지 요청이 가지 않았다
     And 대상 기기가 없다
+
+  Scenario: 데몬과 연결되지 않았으면 가전 목록을 믿을 수 없으므로 해제할 수 없다
+    Given 가짜 rusthinq 가 처음 응답을 붙들고 있다
+    And 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
+    And 통합이 설정되어 있다
+    When 관리자가 가전 "20:3D:BD:DD:25:CB" 의 스위치를 끄려 하면
+    Then "HomeAssistantError" 오류가 난다
+    And 대상 기기는 "20:3D:BD:DD:25:CB" 만 있다
+
+  Scenario: 데몬에서 가전 목록을 읽지 못하면 오래된 목록을 믿지 않고 해제할 수 없다
+    Given 가짜 rusthinq 의 모든 가전은 브릿지가 꺼져 있다
+    And 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
+    And 통합이 설정되어 있다
+    And 가짜 rusthinq 의 가전 "aaaaaaaa-0000-0000-0000-000000000001" 의 브릿지가 알림 없이 켜졌다
+    And 가짜 rusthinq 는 가전 목록을 읽게 해 주지 않는다
+    When 관리자가 가전 "20:3D:BD:DD:25:CB" 의 스위치를 끄려 하면
+    Then "HomeAssistantError" 오류가 난다
+    And rusthinq 에는 브릿지 요청이 가지 않았다
+    And 대상 기기는 "20:3D:BD:DD:25:CB" 만 있다

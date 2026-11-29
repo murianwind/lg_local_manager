@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from homeassistant.core import Context
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -83,6 +85,16 @@ def _all_bridges_off(fake_daemon):
 @given(parsers.parse('가짜 rusthinq 의 가전 "{device}" 의 브릿지가 알림 없이 켜졌다'))
 def _bridge_switched_on_quietly(fake_daemon, device):
     fake_daemon.devices[device].update(BRIDGE_STATES["켜짐"])
+
+
+@given("가짜 rusthinq 가 처음 응답을 붙들고 있다")
+def _hold_snapshot(fake_daemon):
+    fake_daemon.snapshot_gate = asyncio.Event()
+
+
+@given("가짜 rusthinq 는 가전 목록을 읽게 해 주지 않는다")
+def _devices_unreadable(fake_daemon):
+    fake_daemon.devices_read_fails = True
 
 
 @given("공유기가 변경 요청에 실패한다")

@@ -33,6 +33,8 @@ class FakeRusthinq:
         self.forgotten: list[tuple[str, dict[str, Any]]] = []
         self.bridge = True
         """Whether the daemon was built with the LG bridge (`features.bridge`)."""
+        self.devices_read_fails = False
+        """When set, `GET /api/devices` answers 500."""
         self.bridge_sticks = False
         """When set, `bridge/disable` is admitted but the bridge stays connected."""
         self.cloud_read_fails = False
@@ -176,6 +178,8 @@ class FakeRusthinq:
 
     async def _devices(self, request: web.Request) -> web.Response:
         self.device_reads += 1
+        if self.devices_read_fails:
+            return web.json_response({"error": "unavailable"}, status=500)
         return web.json_response(self.state())
 
     async def _presentation(self, request: web.Request) -> web.Response:
