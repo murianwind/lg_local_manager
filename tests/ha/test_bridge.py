@@ -82,6 +82,11 @@ def _slow_disable_reply(fake_daemon):
     fake_daemon.bridge_reply_delay = 1.0
 
 
+@given("가짜 rusthinq 가 다음 브릿지 요청을 거부한다")
+def _refuse_next_bridge_request(fake_daemon):
+    fake_daemon.cloud_failure = (409, "stale")
+
+
 @given("가짜 rusthinq 의 모든 가전은 브릿지가 꺼져 있다")
 def _all_bridges_off(fake_daemon):
     for info in fake_daemon.devices.values():
