@@ -70,9 +70,11 @@ class Registrar:
             was_running = await self._pause_bridge(mac)  # on failure the list stays as it is
             try:
                 changed = await self._redirect.unregister(mac)
-            except Exception:
+            except (Exception, asyncio.CancelledError):
+                # A cancelled caller also leaves the appliance half unregistered, so undo the
+                # pause then too; shielded so a second cancel cannot cut the undo short.
                 if was_running:
-                    await self._resume_bridge(mac)
+                    await asyncio.shield(self._resume_bridge(mac))
                 raise
             return Result(mac, changed, reconnect_needed=changed)
 

@@ -93,6 +93,14 @@ Feature: 가전 등록과 해제
     When "20:3D:BD:DD:25:CB" 가전을 해제하려 하면
     Then "RouterApiError" 오류가 난다
 
+  Scenario: 해제 도중 취소되어도 멈췄던 브릿지를 다시 켜고 취소는 그대로 전달한다
+    Given 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
+    And 공유기가 변경 요청에 한참 걸린다
+    When "20:3D:BD:DD:25:CB" 가전 해제 도중에 요청을 취소한다
+    Then 해제 요청은 취소된 상태로 끝났다
+    And 브릿지는 "20:3D:BD:DD:25:CB" 를 멈췄다
+    And 브릿지는 "20:3D:BD:DD:25:CB" 를 다시 켰다
+
   Scenario: 브릿지 연동이 없으면 목록에서만 뺀다
     Given 브릿지 연동이 없다
     And 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다

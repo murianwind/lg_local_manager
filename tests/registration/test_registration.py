@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from types import SimpleNamespace
 
 import aiohttp
@@ -62,6 +63,16 @@ def setup(router):
     return SimpleNamespace(responder=FakeResponder(), bridge=FakeBridge(router))
 
 
+def _registrar(router, setup, session) -> Registrar:
+    client = RouterClient(router.base_url, router.user, router.password, session)
+    return Registrar(
+        redirect=DnsRedirectManager(client),
+        responder=setup.responder,
+        bridge=setup.bridge,
+        server_ip=SERVER_IP,
+    )
+
+
 @pytest.fixture
 def run(router, ctx, setup):
     """Run `async def action(registrar)` against the fake router with the current setup."""
@@ -69,14 +80,7 @@ def run(router, ctx, setup):
     def _run(action, *, expect_error=False):
         async def main():
             async with aiohttp.ClientSession() as session:
-                client = RouterClient(router.base_url, router.user, router.password, session)
-                registrar = Registrar(
-                    redirect=DnsRedirectManager(client),
-                    responder=setup.responder,
-                    bridge=setup.bridge,
-                    server_ip=SERVER_IP,
-                )
-                return await action(registrar)
+                return await action(_registrar(router, setup, session))
 
         ctx.error = None
         try:
@@ -125,6 +129,11 @@ def _bridge_fails(setup):
 @given("공유기가 변경 요청을 거부한다")
 def _router_refuses_writes(router):
     router.fail_set = True
+
+
+@given("공유기가 변경 요청에 한참 걸린다")
+def _router_is_slow(router):
+    router.delay_set = 2.0
 
 
 @given("브릿지는 이미 멈춰 있었다")
@@ -186,6 +195,20 @@ def _register_and_unregister(run, mac):
     run(both)
 
 
+@when(parsers.parse('"{mac}" 가전 해제 도중에 요청을 취소한다'))
+def _cancel_midway(router, ctx, setup, mac):
+    async def main():
+        async with aiohttp.ClientSession() as session:
+            task = asyncio.create_task(_registrar(router, setup, session).unregister(mac))
+            await asyncio.sleep(0.4)  # the bridge is paused and the router write is pending
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+            return task.cancelled()
+
+    ctx.result = asyncio.run(main())
+
+
 @when("가전 목록을 조회한다")
 def _appliances(run):
     run(lambda registrar: registrar.appliances())
@@ -217,6 +240,11 @@ def _bridge_paused(setup, mac):
 @then(parsers.parse('브릿지는 "{mac}" 를 다시 켰다'))
 def _bridge_resumed(setup, mac):
     assert setup.bridge.resumed == [mac]
+
+
+@then("해제 요청은 취소된 상태로 끝났다")
+def _ended_cancelled(ctx):
+    assert ctx.result is True
 
 
 @then("브릿지는 아무것도 다시 켜지 않았다")
