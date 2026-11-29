@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 
 import pytest
 from homeassistant.core import Context
@@ -10,7 +11,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from custom_components.lg_local_manager import bridge as bridge_module
 from custom_components.lg_local_manager.const import CONF_LINKS
-from tests.ha.helpers import entity_id
+from tests.ha.helpers import entity_id, flip
 
 scenarios("ha/features/bridge.feature")
 
@@ -113,6 +114,19 @@ def _choose(hass, run, ha, ctx, hass_admin_user, mac, option):
 @when(parsers.parse('관리자가 가전 "{mac}" 의 연결로 "{option}" 를 고르려 하면'))
 def _try_choose(hass, run, ha, ctx, hass_admin_user, mac, option):
     _select(hass, run, ha, ctx, mac, option, hass_admin_user, expect_error=True)
+
+
+@when(parsers.parse('가전 "{mac}" 의 스위치를 끄는 도중에 취소된다'))
+def _cancelled_while_turning_off(hass, run, ha, hass_admin_user, mac):
+    async def go():
+        call = asyncio.ensure_future(flip(hass, ha, "turn_off", mac, hass_admin_user))
+        await asyncio.sleep(0.2)  # the bridge was asked to stop and is being waited for
+        call.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await call
+
+    run(go())
+    run(hass.async_block_till_done())
 
 
 @when(parsers.parse('관리자가 아닌 사용자가 가전 "{mac}" 의 연결을 바꾸려 하면'))
