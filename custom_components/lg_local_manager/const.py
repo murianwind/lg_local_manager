@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import timedelta
 
 DOMAIN = "lg_local_manager"
@@ -31,6 +32,19 @@ DEFAULT_PORTS = {
     CONF_THINQ1_HTTPS_PORT: 46030,
     CONF_THINQ1_PORT: 47878,
 }
+
+
+def daemon_ports(options: Mapping[str, int]) -> dict[str, int]:
+    """The appliance-facing listeners by the names the daemon wrapper uses, defaults filled in."""
+    ports = {**DEFAULT_PORTS, **{k: v for k, v in options.items() if k in DEFAULT_PORTS}}
+    return {
+        "https": ports[CONF_HTTPS_PORT],
+        "mqtt": ports[CONF_MQTT_PORT],
+        "thinq1_https": ports[CONF_THINQ1_HTTPS_PORT],
+        "thinq1": ports[CONF_THINQ1_PORT],
+    }
+
+
 DEFAULT_PREFIX = "rusthinq"  # the IL prefix of the daemon's devices
 
 UPDATE_INTERVAL = timedelta(seconds=30)

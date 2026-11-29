@@ -46,6 +46,11 @@ def _no_redirect_api(router):
     router.no_redirect_api = True
 
 
+@given("가전이 접속할 포트를 다른 프로그램이 쓰고 있다")
+def _daemon_ports_busy(ha):
+    ha.busy_daemon_ports = ["port 443 (https) is already in use"]
+
+
 @given("이미 설정된 항목이 있다")
 def _existing_entry(make_entry):
     make_entry()
@@ -115,6 +120,12 @@ def _created_data(ctx) -> dict:
     return ctx.result["data"]
 
 
+@then(parsers.parse('확인한 포트는 "{ports}" 이다'))
+def _checked_ports(ha, ports):
+    expected = dict(pair.split("=") for pair in ports.split(", "))
+    assert {name: str(port) for name, port in ha.checked_ports.items()} == expected
+
+
 @then("항목이 만들어진다")
 def _entry_created(ctx):
     _created_data(ctx)
@@ -138,12 +149,6 @@ def _stored_allowed(ctx, cidr):
 @then("저장된 공유기 주소는 입력한 것과 같다")
 def _stored_url(ctx, router):
     assert _created_data(ctx)[CONF_URL] == router.base_url
-
-
-@then(parsers.parse('입력 화면에 "{error}" 오류가 표시된다'))
-def _form_error(ctx, error):
-    assert ctx.result["type"] is FlowResultType.FORM, ctx.result
-    assert ctx.result["errors"]["base"] == error
 
 
 @then(parsers.parse('설정이 "{reason}" 이유로 중단된다'))

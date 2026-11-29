@@ -329,6 +329,23 @@ class ManagementClient:
             if self.connected.is_set():
                 self._schedule_status(STATUS_SETTLE)
 
+    async def cloud_login(self, country: str) -> str:
+        """Start an LG sign-in; the URL to open in a browser."""
+        url = (await self._post("/api/cloud/login", {"country": country})).get("url")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise ManagementError("LG returned no sign-in address")
+        return url
+
+    async def cloud_complete(self, url: str) -> None:
+        """Finish the sign-in with the address the browser ended on (LG's `login/iabClose`)."""
+        await self._post("/api/cloud/login/complete", {"url": url})
+
+    async def cloud_logout(self) -> None:
+        await self._post("/api/cloud/logout", {})
+
+    async def cloud_refresh(self) -> None:
+        await self._post("/api/cloud/refresh", {})
+
     async def bridge(self, device: str, action: str) -> None:
         """`pair`, `enable`, `disable` or `unpair` the LG bridge of a device, in its current incarnation. A pair
         registers it under rusthinq's name for it, when there is one."""

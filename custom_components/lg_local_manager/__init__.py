@@ -23,20 +23,16 @@ from ildevice_ha.core.memory import InProcessTransport
 from .const import (
     CONF_ALLOWED_SOURCES,
     CONF_DNS_PORT,
-    CONF_HTTPS_PORT,
-    CONF_MQTT_PORT,
     CONF_PASSWORD,
     CONF_SERVER_IP,
-    CONF_THINQ1_HTTPS_PORT,
-    CONF_THINQ1_PORT,
     CONF_UPSTREAM_DNS,
     CONF_URL,
     CONF_USERNAME,
     DEFAULT_DNS_PORT,
-    DEFAULT_PORTS,
     DEFAULT_PREFIX,
     DNS_HOST,
     DOMAIN,
+    daemon_ports,
 )
 from .coordinator import LgLocalManagerCoordinator
 from .dns_responder import DnsResponder, ResponderConfig, ResponderConfigError, ResponderStartError
@@ -88,16 +84,6 @@ class RuntimeData:
 type LgLocalManagerConfigEntry = ConfigEntry[RuntimeData]
 
 
-def _daemon_ports(entry: ConfigEntry) -> dict[str, int]:
-    ports = {**DEFAULT_PORTS, **{k: v for k, v in entry.options.items() if k in DEFAULT_PORTS}}
-    return {
-        "https": ports[CONF_HTTPS_PORT],
-        "mqtt": ports[CONF_MQTT_PORT],
-        "thinq1_https": ports[CONF_THINQ1_HTTPS_PORT],
-        "thinq1": ports[CONF_THINQ1_PORT],
-    }
-
-
 def _build_responder(entry: ConfigEntry) -> DnsResponder:
     try:
         return DnsResponder(
@@ -116,7 +102,7 @@ def _build_responder(entry: ConfigEntry) -> DnsResponder:
 
 
 async def _start_daemon(hass: HomeAssistant, entry: ConfigEntry) -> EmbeddedDaemon:
-    daemon = EmbeddedDaemon(hass, ports=_daemon_ports(entry), prefix=DEFAULT_PREFIX)
+    daemon = EmbeddedDaemon(hass, ports=daemon_ports(entry.options), prefix=DEFAULT_PREFIX)
     try:
         await daemon.async_start()
     except DaemonError as err:

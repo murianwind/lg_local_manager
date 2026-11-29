@@ -1,4 +1,5 @@
-"""Set-up screen: the router's address and administrator account, everything else is derived."""
+"""Set-up screen (the router's address and administrator account, everything else is derived)
+and the LG account options."""
 
 from __future__ import annotations
 
@@ -9,9 +10,17 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import network
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .const import (
     CONF_ALLOWED_SOURCES,
@@ -21,6 +30,7 @@ from .const import (
     CONF_URL,
     CONF_USERNAME,
     DOMAIN,
+    daemon_ports,
 )
 from .iptime import (
     DnsRedirectManager,
@@ -30,6 +40,8 @@ from .iptime import (
     RouterClient,
     RouterConnectionError,
 )
+from .rusthinq.client import ManagementError
+from .rusthinq.embedded import busy_ports
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,8 +58,14 @@ def normalize_url(raw: str) -> str:
 class LgLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return LgAccountOptionsFlow()
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        placeholders = {"problems": ""}
         if user_input is not None:
             url = normalize_url(user_input[CONF_URL])
             status, error = await self._probe(
@@ -55,6 +73,10 @@ class LgLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
             )
             if status is None:
                 errors["base"] = error
+            elif problems := await self.hass.async_add_executor_job(busy_ports, daemon_ports({})):
+                # Appliances always open 443 and 8883: the user has to free them.
+                errors["base"] = "ports_unavailable"
+                placeholders["problems"] = "; ".join(problems)
             else:
                 return await self._create(url, user_input, status)
         return self.async_show_form(
@@ -67,6 +89,7 @@ class LgLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
             errors=errors,
+            description_placeholders=placeholders,
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -153,3 +176,112 @@ class LgLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
         if address.is_loopback or address.is_unspecified or address.is_link_local:
             return None
         return str(address)
+
+
+class LgAccountOptionsFlow(OptionsFlow):
+    """Sign the daemon in to LG, out, or in again with the saved credentials.
+
+    With an LG account the daemon names appliances as the LG ThinQ app does, and its per-device
+    bridge keeps that app working.
+    """
+
+    def __init__(self) -> None:
+        self._sign_in_url = ""
+
+    @property
+    def _client(self):
+        return self.config_entry.runtime_data.client
+
+    def _done(self) -> ConfigFlowResult:
+        # The options are the integration's own (ports); signing in changes none of them.
+        return self.async_create_entry(data=dict(self.config_entry.options))
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        if not self._client.features.get("bridge"):
+            return self.async_abort(reason="no_bridge")
+        account = self._client.account
+        signed_in = bool(account.get("loggedIn"))
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["logout", "refresh"] if signed_in else ["login"],
+            description_placeholders={
+                "state": f"signed in ({account.get('country') or '?'})"
+                if signed_in
+                else "not signed in",
+                "error": account.get("error") or "none",
+            },
+        )
+
+    async def async_step_login(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        placeholders = {"problem": ""}
+        if user_input is not None:
+            try:
+                self._sign_in_url = await self._client.cloud_login(user_input["country"])
+            except ManagementError as err:
+                errors["base"] = "cloud_failed"
+                placeholders["problem"] = str(err)
+            else:
+                return await self.async_step_login_complete()
+        default = self._client.account.get("country") or self.hass.config.country or "KR"
+        return self.async_show_form(
+            step_id="login",
+            data_schema=vol.Schema({vol.Required("country", default=default): str}),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    async def async_step_login_complete(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        placeholders = {"sign_in_url": self._sign_in_url, "problem": ""}
+        if user_input is not None:
+            try:
+                await self._client.cloud_complete(user_input["url"].strip())
+            except ManagementError as err:
+                errors["base"] = "cloud_failed"
+                placeholders["problem"] = str(err)
+            else:
+                return self._done()
+        return self.async_show_form(
+            step_id="login_complete",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("url"): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.URL)
+                    )
+                }
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    async def async_step_logout(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        placeholders = {"problem": ""}
+        if user_input is not None:
+            try:
+                await self._client.cloud_logout()
+            except ManagementError as err:
+                errors["base"] = "cloud_failed"
+                placeholders["problem"] = str(err)
+            else:
+                return self._done()
+        return self.async_show_form(
+            step_id="logout",
+            data_schema=vol.Schema({}),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    async def async_step_refresh(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        try:
+            await self._client.cloud_refresh()
+        except ManagementError as err:
+            return self.async_abort(
+                reason="cloud_failed", description_placeholders={"problem": str(err)}
+            )
+        return self._done()
