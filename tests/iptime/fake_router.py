@@ -41,6 +41,8 @@ class FakeRouter:
         self.fail_get = False
         self.ignore_set = False
         self.fail_set = False  # every write is answered with an error
+        self.omit_router_dns = False  # the read leaves out the router's own upstream DNS
+        self.no_redirect_api = False  # an older router that does not know the DNS redirect calls
         self.delay_set = 0.0  # seconds a write takes before the router applies it
         self.lose_set_response = False  # a write is applied, but its answer comes far too late
         self.fail_get_after_set = False  # the first write is followed by one failing read
@@ -60,7 +62,11 @@ class FakeRouter:
         return [params for method, params in self.calls if method == "network/dns/redirect/set"]
 
     def set_stations(self, rows: list[dict[str, str]]) -> None:
-        self.stations = [
+        self.stations = []
+        self.add_stations(rows)
+
+    def add_stations(self, rows: list[dict[str, str]]) -> None:
+        self.stations += [
             {
                 "mac": row["mac"],
                 "info": {"ip": row["ip"], "type": "dhcp", "name": row["name"]},
@@ -126,6 +132,8 @@ class FakeRouter:
             "network/interface/lan/stations": lambda _params: self._stations(),
         }
         handler = handlers.get(method)
+        if self.no_redirect_api and method.startswith("network/dns/redirect/"):
+            handler = None
         if handler is None:
             return web.json_response({"error": {"code": -32601, "message": "method not found"}})
         return web.json_response(handler(params))
@@ -139,7 +147,10 @@ class FakeRouter:
         if self.fail_get or self._fail_next_get:
             self._fail_next_get = False
             return {"error": {"code": -32000, "message": "internal failure"}}
-        return {"result": {"config": copy.deepcopy(self.config), "router_dns": "210.220.163.82"}}
+        result: dict[str, Any] = {"config": copy.deepcopy(self.config)}
+        if not self.omit_router_dns:
+            result["router_dns"] = "210.220.163.82"
+        return {"result": result}
 
     def _redirect_set(self, params: Any) -> dict[str, Any]:
         if self.fail_set:

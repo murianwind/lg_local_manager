@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ipTIME 공유기 연결",
+        "description": "공유기 주소와 관리자 계정을 입력하세요. 나머지(이 HA의 주소, 상위 DNS, 질의를 받을 네트워크)는 자동으로 채워집니다.",
+        "data": {
+          "url": "공유기 주소",
+          "username": "관리자 ID",
+          "password": "관리자 비밀번호"
+        },
+        "data_description": {
+          "url": "예: 192.168.0.1",
+          "password": "HA에 저장되며, 공유기의 DNS 리다이렉트 대상 목록을 바꾸는 데만 쓰입니다."
+        }
+      },
+      "reauth_confirm": {
+        "title": "공유기 비밀번호가 바뀌었습니다",
+        "description": "{url} 공유기가 저장된 비밀번호를 거부했습니다. 현재 비밀번호를 입력하세요.",
+        "data": {
+          "password": "관리자 비밀번호"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "공유기가 이 ID 또는 비밀번호를 거부했습니다.",
+      "cannot_connect": "그 주소의 공유기에 연결할 수 없습니다.",
+      "unsupported_router": "이 공유기는 이 통합에 필요한 DNS 리다이렉트 설정을 제공하지 않습니다(DNS 보안 메뉴가 있는 최신 ipTIME 펌웨어가 필요합니다).",
+      "unknown": "예상하지 못한 오류가 났습니다. Home Assistant 로그를 확인하세요."
+    },
+    "abort": {
+      "single_instance_allowed": "공유기는 하나만 설정할 수 있습니다. DNS 응답기가 DNS 포트를 써야 하기 때문입니다.",
+      "no_local_ip": "이 호스트의 주소 중 공유기와 같은 네트워크의 주소를 알아내지 못했습니다.",
+      "no_upstream_dns": "공유기가 쓰는 DNS 서버를 알려주지 않아 다른 이름을 전달할 곳이 없습니다. 공유기의 인터넷 설정을 확인하세요.",
+      "reauth_successful": "비밀번호를 갱신했습니다."
+    }
+  },
+  "entity": {
+    "switch": {
+      "local_control": {
+        "name": "로컬 제어"
+      }
+    },
+    "sensor": {
+      "seen_sources": {
+        "name": "DNS 질의 출발지"
+      }
+    }
+  },
+  "exceptions": {
+    "not_ready": {
+      "message": "아직 할 수 없습니다: {reason}"
+    },
+    "action_failed": {
+      "message": "공유기 또는 브릿지가 처리하지 못했습니다: {reason}"
+    }
+  }
+}

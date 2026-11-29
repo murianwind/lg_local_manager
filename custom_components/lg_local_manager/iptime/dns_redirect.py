@@ -40,6 +40,7 @@ class RedirectStatus:
     server_ip: str
     scope: str
     devices: tuple[str, ...]  # MAC addresses, upper case
+    router_dns: str | None  # the DNS server the router itself uses, if it says so
 
 
 @dataclass(frozen=True)
@@ -94,11 +95,11 @@ class DnsRedirectManager:
 
     async def status(self) -> RedirectStatus:
         """Read the current redirect settings without changing anything."""
-        config = await self._read()
+        config, router_dns = await self._read_with_router_dns()
         enabled, server_ip = config.get("enable"), config.get("ip")
         if not isinstance(enabled, bool) or not isinstance(server_ip, str):
             raise RouterApiError("The DNS redirect config lacks its on/off state or server address")
-        return RedirectStatus(enabled, server_ip, config["scope"], tuple(_macs(config)))
+        return RedirectStatus(enabled, server_ip, config["scope"], tuple(_macs(config)), router_dns)
 
     async def list_candidates(self) -> list[Station]:
         """Devices on the LAN whose name says they are LG appliances."""
@@ -109,11 +110,16 @@ class DnsRedirectManager:
         return [s for s in stations if s.name.upper().startswith(_LG_NAME_PREFIXES)]
 
     async def _read(self) -> dict[str, Any]:
+        config, _router_dns = await self._read_with_router_dns()
+        return config
+
+    async def _read_with_router_dns(self) -> tuple[dict[str, Any], str | None]:
         result = await self._client.call(_GET)
         config = result.get("config") if isinstance(result, dict) else None
         if not _has_expected_shape(config):
             raise RouterApiError("The DNS redirect config has an unexpected shape")
-        return copy.deepcopy(config)
+        router_dns = result.get("router_dns")
+        return copy.deepcopy(config), router_dns if isinstance(router_dns, str) else None
 
     async def _write(self, original: dict[str, Any], devices: list[dict[str, Any]]) -> None:
         updated = {**original, "devices": devices}

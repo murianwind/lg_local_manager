@@ -1,4 +1,4 @@
-aiohttp
-pytest
+# The Home Assistant test plugin pins the Home Assistant core it tests against.
+pytest-homeassistant-custom-component
 pytest-bdd
 ruff

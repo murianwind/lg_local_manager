@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import ipaddress
 import socket
@@ -17,6 +16,7 @@ from custom_components.lg_local_manager.dns_responder import (
     ResponderError,
 )
 from custom_components.lg_local_manager.dns_responder.policy import source_allowed
+from tests.support import run_async
 
 from . import dnswire
 
@@ -137,7 +137,7 @@ def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype=
             await responder.stop()
             upstream.close()
 
-    ctx.result = asyncio.run(main())
+    ctx.result = run_async(main())
 
 
 @when(parsers.parse('"{name}" 의 "{qtype}" 를 질의한다'))
@@ -174,7 +174,7 @@ def _start_and_stop(ctx, setup):
         await responder.stop()
         return SimpleNamespace(before=before, during=during, after=responder.running)
 
-    ctx.result = asyncio.run(main())
+    ctx.result = run_async(main())
 
 
 @when("응답기를 시작하려 하면")
@@ -189,7 +189,7 @@ def _try_start(ctx, setup):
 
     ctx.error = None
     try:
-        asyncio.run(main())
+        run_async(main())
     except ResponderError as err:
         ctx.error = err
     finally:
