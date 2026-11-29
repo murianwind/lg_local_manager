@@ -70,6 +70,29 @@ Feature: 가전 등록과 해제
     And 브릿지는 아무것도 멈추지 않았다
     And 공유기에 변경 요청을 보내지 않았다
 
+  Scenario: 목록에서 빼지 못하면 멈췄던 브릿지를 다시 켠다
+    Given 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
+    And 공유기가 변경 요청을 거부한다
+    When "20:3D:BD:DD:25:CB" 가전을 해제하려 하면
+    Then "RouterApiError" 오류가 난다
+    And 브릿지는 "20:3D:BD:DD:25:CB" 를 멈췄다
+    And 브릿지는 "20:3D:BD:DD:25:CB" 를 다시 켰다
+
+  Scenario: 원래 멈춰 있던 브릿지는 실패해도 다시 켜지 않는다
+    Given 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
+    And 브릿지는 이미 멈춰 있었다
+    And 공유기가 변경 요청을 거부한다
+    When "20:3D:BD:DD:25:CB" 가전을 해제하려 하면
+    Then "RouterApiError" 오류가 난다
+    And 브릿지는 아무것도 다시 켜지 않았다
+
+  Scenario: 브릿지를 다시 켜지 못해도 원래 오류를 알린다
+    Given 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
+    And 공유기가 변경 요청을 거부한다
+    And 브릿지를 다시 켜지 못한다
+    When "20:3D:BD:DD:25:CB" 가전을 해제하려 하면
+    Then "RouterApiError" 오류가 난다
+
   Scenario: 브릿지 연동이 없으면 목록에서만 뺀다
     Given 브릿지 연동이 없다
     And 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다

@@ -36,16 +36,25 @@ class FakeBridge:
     def __init__(self, router) -> None:
         self._router = router
         self.fail = False
+        self.fail_resume = False
+        self.already_paused = False
         self.paused: list[str] = []
+        self.resumed: list[str] = []
         self.still_listed_at_pause: list[bool] = []
 
-    async def pause(self, mac: str) -> None:
+    async def pause(self, mac: str) -> bool:
         if self.fail:
             raise BridgeError("the bridge would not pause")
         self.still_listed_at_pause.append(
             mac in [device["mac"] for device in self._router.config["devices"]]
         )
         self.paused.append(mac)
+        return not self.already_paused  # was it running before
+
+    async def resume(self, mac: str) -> None:
+        if self.fail_resume:
+            raise BridgeError("the bridge would not resume")
+        self.resumed.append(mac)
 
 
 @pytest.fixture
@@ -111,6 +120,21 @@ def _bridge_absent(setup):
 @given("브릿지가 멈추지 못한다")
 def _bridge_fails(setup):
     setup.bridge.fail = True
+
+
+@given("공유기가 변경 요청을 거부한다")
+def _router_refuses_writes(router):
+    router.fail_set = True
+
+
+@given("브릿지는 이미 멈춰 있었다")
+def _bridge_was_paused(setup):
+    setup.bridge.already_paused = True
+
+
+@given("브릿지를 다시 켜지 못한다")
+def _bridge_cannot_resume(setup):
+    setup.bridge.fail_resume = True
 
 
 @given("공유기 DNS 리다이렉트가 꺼져 있다")
@@ -188,6 +212,16 @@ def _no_reconnect_advice(ctx):
 @then(parsers.parse('브릿지는 "{mac}" 를 멈췄다'))
 def _bridge_paused(setup, mac):
     assert setup.bridge.paused == [mac]
+
+
+@then(parsers.parse('브릿지는 "{mac}" 를 다시 켰다'))
+def _bridge_resumed(setup, mac):
+    assert setup.bridge.resumed == [mac]
+
+
+@then("브릿지는 아무것도 다시 켜지 않았다")
+def _bridge_not_resumed(setup):
+    assert setup.bridge.resumed == []
 
 
 @then("브릿지는 아무것도 멈추지 않았다")

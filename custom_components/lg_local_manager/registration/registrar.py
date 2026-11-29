@@ -3,16 +3,18 @@
 Registering needs the responder running and the router's DNS redirect switched on, pointing at
 this host and limited to its device list; none of that is changed here, a missing piece is reported
 instead. Unregistering pauses the LG bridge first and only then takes the appliance off the
-router's list, so an appliance is never left redirected while its bridge still speaks for it.
+router's list, so an appliance is never left redirected while its bridge still speaks for it; if
+the list cannot be edited, a bridge this call paused is resumed.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from dataclasses import dataclass
 
 from ..iptime import RedirectStatus, UnsafeScopeError, normalize_mac
-from .errors import NotReadyError
+from .errors import BridgeError, NotReadyError
 from .ports import BridgePort, RedirectPort, ResponderPort
 
 _SCOPE_LIST = "list"
@@ -65,9 +67,13 @@ class Registrar:
             _require_list_scope(status)
             if mac not in status.devices:
                 return Result(mac, changed=False, reconnect_needed=False)
-            if self._bridge is not None:
-                await self._bridge.pause(mac)  # on failure the list stays as it is
-            changed = await self._redirect.unregister(mac)
+            was_running = await self._pause_bridge(mac)  # on failure the list stays as it is
+            try:
+                changed = await self._redirect.unregister(mac)
+            except Exception:
+                if was_running:
+                    await self._resume_bridge(mac)
+                raise
             return Result(mac, changed, reconnect_needed=changed)
 
     async def appliances(self) -> list[Appliance]:
@@ -77,6 +83,17 @@ class Registrar:
             Appliance(c.mac.upper(), c.ip, c.name, c.mac.upper() in listed)
             for c in await self._redirect.list_candidates()
         ]
+
+    async def _pause_bridge(self, mac: str) -> bool:
+        """Pause the bridge if there is one; True if it was running before."""
+        if self._bridge is None:
+            return False
+        return await self._bridge.pause(mac)
+
+    async def _resume_bridge(self, mac: str) -> None:
+        """Undo a pause after a failure. The original error matters more, so this never raises."""
+        with contextlib.suppress(BridgeError):
+            await self._bridge.resume(mac)
 
     def _require_ready(self, status: RedirectStatus) -> None:
         if not status.enabled:

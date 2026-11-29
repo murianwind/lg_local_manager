@@ -40,6 +40,7 @@ class FakeRouter:
         self.login_attempts = 0
         self.fail_get = False
         self.ignore_set = False
+        self.fail_set = False  # every write is answered with an error
         self.fail_get_after_set = False  # the first write is followed by one failing read
         self.raw_stations: Any = None  # when set, returned verbatim instead of `stations`
         self.expire_next = False
@@ -132,6 +133,8 @@ class FakeRouter:
         return {"result": {"config": copy.deepcopy(self.config), "router_dns": "210.220.163.82"}}
 
     def _redirect_set(self, params: Any) -> dict[str, Any]:
+        if self.fail_set:
+            return {"error": {"code": -32000, "message": "internal failure"}}
         if not self.ignore_set:
             self.config = copy.deepcopy(params)
         if self.fail_get_after_set:

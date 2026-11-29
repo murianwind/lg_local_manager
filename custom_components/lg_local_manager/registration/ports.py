@@ -24,5 +24,12 @@ class ResponderPort(Protocol):
 
 
 class BridgePort(Protocol):
-    async def pause(self, mac: str) -> None:
-        """Stop relaying this appliance to the LG cloud. Raises `BridgeError` if it cannot."""
+    async def pause(self, mac: str) -> bool:
+        """Stop relaying this appliance to the LG cloud.
+
+        Returns True if it was running before, False if it was already paused. Raises
+        `BridgeError` if it cannot be paused.
+        """
+
+    async def resume(self, mac: str) -> None:
+        """Start relaying it again. Raises `BridgeError` if it cannot."""
