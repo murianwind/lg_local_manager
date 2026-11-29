@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import socket
-from types import SimpleNamespace
 
 import aiohttp
 import pytest
-from pytest_bdd import given, parsers, then
+from pytest_bdd import given, parsers
 
 from custom_components.lg_local_manager.iptime import DnsRedirectManager, RouterClient, RouterError
 
@@ -22,12 +21,6 @@ def router():
     fake.start()
     yield fake
     fake.stop()
-
-
-@pytest.fixture
-def ctx():
-    """What the last action produced: its result, or the error it raised."""
-    return SimpleNamespace(result=None, error=None, before=None)
 
 
 @pytest.fixture
@@ -71,9 +64,3 @@ def closed_url():
 @given(parsers.parse('공유기 계정은 "{user}" / "{password}" 이다'))
 def _account(router, user, password):
     router.user, router.password = user, password
-
-
-@then(parsers.parse('"{name}" 오류가 난다'))
-def _error_raised(ctx, name):
-    assert ctx.error is not None, "no error was raised"
-    assert type(ctx.error).__name__ == name
