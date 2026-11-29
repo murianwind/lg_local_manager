@@ -26,7 +26,8 @@
       "invalid_auth": "The router rejected this ID or password.",
       "cannot_connect": "Could not reach the router at that address.",
       "unsupported_router": "This router does not offer the DNS redirect settings this integration needs (a recent ipTIME firmware with the DNS Security menu is required).",
-      "unknown": "Something unexpected went wrong; see the Home Assistant log."
+      "unknown": "Something unexpected went wrong; see the Home Assistant log.",
+      "ports_unavailable": "These ports cannot be used: {problems}. Appliances always connect to 443 (HTTPS) and 8883 (MQTT), so stop whatever uses them (a reverse proxy, the Mosquitto add-on) and try again."
     },
     "abort": {
       "single_instance_allowed": "Only one router can be set up, because the DNS responder needs the DNS port.",
@@ -462,6 +463,49 @@
     "ports_unavailable": {
       "title": "The built-in rusthinq cannot open its ports",
       "description": "The built-in rusthinq cannot start: {problems}.\n\nFree the port. Appliances always open HTTPS on 443 and MQTT on 8883, so another program (a reverse proxy, the Mosquitto add-on) must give them up. The integration keeps retrying on its own."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "LG account",
+        "description": "The local server is {state}. Last error: {error}.\n\nWith an LG account the local server names your appliances as the LG ThinQ app does, and its per-appliance bridge keeps that app working.",
+        "menu_options": {
+          "login": "Sign in to LG",
+          "logout": "Sign out",
+          "refresh": "Sign in again with the saved credentials"
+        }
+      },
+      "login": {
+        "title": "Sign in to LG",
+        "description": "The local server asks LG for a sign-in page for this country.",
+        "data": {
+          "country": "Country"
+        },
+        "data_description": {
+          "country": "Two-letter country code of the LG account, e.g. KR or US"
+        }
+      },
+      "login_complete": {
+        "title": "Sign in to LG",
+        "description": "1. Open [LG's sign-in page]({sign_in_url}) and sign in.\n2. The browser ends on a blank page whose address starts with https://…/login/iabClose. Copy that whole address.\n3. Paste it here.",
+        "data": {
+          "url": "Address after signing in"
+        }
+      },
+      "logout": {
+        "title": "Sign out of LG",
+        "description": "The local server forgets the LG credentials. Bridged appliances disconnect from LG until you sign in again; local control is unaffected."
+      }
+    },
+    "error": {
+      "cloud_failed": "The local server could not do that: {problem}"
+    },
+    "abort": {
+      "not_loaded": "The integration is not running. Fix what the integration page reports (for example a port in use), then try again.",
+      "no_bridge": "This local server has no LG bridge.",
+      "cloud_failed": "The local server could not do that: {problem}",
+      "not_connected": "The local server has not answered yet. Wait a moment and try again; if it keeps failing, see what the integration page reports."
     }
   }
 }

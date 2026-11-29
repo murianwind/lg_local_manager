@@ -298,14 +298,22 @@ class ManagementClient:
             await self._set_devices(state)
         return state
 
-    async def _account(self) -> dict[str, Any]:
+    async def read_account(self) -> dict[str, Any]:
+        """`/api/cloud` now, which the periodic read lags behind; raises `ManagementError` if it fails."""
         try:
             async with self._http.get(
                 f"{self._url}/api/cloud", headers=self._headers, timeout=REQUEST_TIMEOUT
             ) as response:
                 response.raise_for_status()
-                return (await response.json()).get("account") or {}
+                self.account = (await response.json()).get("account") or {}
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise ManagementError(str(err)) from err
+        return self.account
+
+    async def _account(self) -> dict[str, Any]:
+        try:
+            return await self.read_account()
+        except ManagementError as err:
             _LOGGER.warning("could not read the LG account status: %s", err)
             return self.account
 
@@ -328,6 +336,23 @@ class ManagementClient:
         finally:
             if self.connected.is_set():
                 self._schedule_status(STATUS_SETTLE)
+
+    async def cloud_login(self, country: str) -> str:
+        """Start an LG sign-in; the URL to open in a browser."""
+        url = (await self._post("/api/cloud/login", {"country": country})).get("url")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise ManagementError("LG returned no sign-in address")
+        return url
+
+    async def cloud_complete(self, url: str) -> None:
+        """Finish the sign-in with the address the browser ended on (LG's `login/iabClose`)."""
+        await self._post("/api/cloud/login/complete", {"url": url})
+
+    async def cloud_logout(self) -> None:
+        await self._post("/api/cloud/logout", {})
+
+    async def cloud_refresh(self) -> None:
+        await self._post("/api/cloud/refresh", {})
 
     async def bridge(self, device: str, action: str) -> None:
         """`pair`, `enable`, `disable` or `unpair` the LG bridge of a device, in its current incarnation. A pair

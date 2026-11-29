@@ -15,10 +15,12 @@ from types import SimpleNamespace
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from pytest_bdd import given, then, when
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_bdd import given, parsers, then, when
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.lg_local_manager as integration
+from custom_components.lg_local_manager import config_flow
 from custom_components.lg_local_manager.const import (
     CONF_ALLOWED_SOURCES,
     CONF_DNS_PORT,
@@ -93,6 +95,8 @@ def ha():
         daemon_builds=0,
         busy_daemon_port=None,
         responder_starts=0,
+        busy_daemon_ports=[],  # what the set-up screen's port check reports
+        checked_ports=None,
     )
 
 
@@ -153,6 +157,17 @@ def _daemon(monkeypatch, ha, fake_daemon):
         return daemon
 
     monkeypatch.setattr(integration, "EmbeddedDaemon", build)
+
+
+@pytest.fixture(autouse=True)
+def _daemon_port_check(monkeypatch, ha):
+    """The set-up screen asks whether the appliance ports are free; tests never touch the real 443."""
+
+    def check(ports):
+        ha.checked_ports = dict(ports)
+        return list(ha.busy_daemon_ports)
+
+    monkeypatch.setattr(config_flow, "busy_ports", check)
 
 
 @pytest.fixture(autouse=True)
@@ -265,3 +280,9 @@ def _port_taken(ha):
 def _remove_entry(hass, run, ha):
     run(hass.config_entries.async_remove(ha.entry.entry_id))
     run(hass.async_block_till_done())
+
+
+@then(parsers.parse('입력 화면에 "{error}" 오류가 표시된다'))
+def _form_error(ctx, error):
+    assert ctx.result["type"] is FlowResultType.FORM, ctx.result
+    assert ctx.result["errors"]["base"] == error

@@ -68,3 +68,12 @@ Feature: 통합 설정 화면
     Given 이미 설정된 항목이 있다
     When 재인증을 시작해 새 비밀번호 "wrong" 을 입력한다
     Then 입력 화면에 "invalid_auth" 오류가 표시된다
+
+  Scenario: 가전이 접속할 포트를 다른 프로그램이 쓰고 있으면 입력 화면에 알려주고 항목을 만들지 않는다
+    Given 가전이 접속할 포트를 다른 프로그램이 쓰고 있다
+    When 사용자가 공유기 주소와 계정 "admin" / "secret" 을 입력한다
+    Then 입력 화면에 "ports_unavailable" 오류가 표시된다
+
+  Scenario: 기본 포트 4개를 확인한다
+    When 사용자가 공유기 주소와 계정 "admin" / "secret" 을 입력한다
+    Then 확인한 포트는 "https=443, mqtt=8883, thinq1_https=46030, thinq1=47878" 이다

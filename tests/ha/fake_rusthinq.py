@@ -31,6 +31,14 @@ class FakeRusthinq:
         self.backup_refusal: str | None = None
         """When set, `/api/backup` answers 403 with this (an unauthenticated, non-loopback management bind)."""
         self.forgotten: list[tuple[str, dict[str, Any]]] = []
+        self.bridge = True
+        """Whether the daemon was built with the LG bridge (`features.bridge`)."""
+        self.cloud_read_fails = False
+        """When set, `GET /api/cloud` answers 500."""
+        self.cloud_gate: asyncio.Event | None = None
+        """When set to an unset Event, `GET /api/cloud` waits for it."""
+        self.snapshot_gate: asyncio.Event | None = None
+        """When set to an unset Event, the first message on `/api/events` waits for it."""
         self._runner: web.AppRunner | None = None
         self.url = ""
 
@@ -72,7 +80,7 @@ class FakeRusthinq:
 
     def state(self) -> dict[str, Any]:
         return {"devices": self.devices, "version": "0.2.2-rc4", "management": True,
-                "features": {"bridge": True, "scripting": True}}
+                "features": {"bridge": self.bridge, "scripting": True}}
 
     async def output(self, device: str, topic: str, payload: str, retain: bool = True) -> None:
         """A driver publication, as rusthinq sends it on `/api/events`."""
@@ -110,6 +118,9 @@ class FakeRusthinq:
         self.url = f"http://127.0.0.1:{port}"
 
     async def stop(self) -> None:
+        for gate in (self.snapshot_gate, self.cloud_gate):
+            if gate is not None:
+                gate.set()
         await self.drop_sockets()
         if self._runner is not None:
             await self._runner.cleanup()
@@ -150,6 +161,8 @@ class FakeRusthinq:
         await ws.prepare(request)
         self.connections += 1
         self.sockets.append(ws)
+        if self.snapshot_gate is not None:
+            await self.snapshot_gate.wait()
         await ws.send_str(json.dumps({"type": "snapshot", "state": self.state()}))
         try:
             async for msg in ws:
@@ -192,6 +205,10 @@ class FakeRusthinq:
         return web.json_response({"error": message}, status=status)
 
     async def _cloud(self, request: web.Request) -> web.Response:
+        if self.cloud_gate is not None:
+            await self.cloud_gate.wait()
+        if self.cloud_read_fails:
+            return web.json_response({"error": "unavailable"}, status=500)
         return web.json_response({"account": self.account, "enabled": True, "inventory": []})
 
     async def _cloud_action(self, request: web.Request) -> web.Response:
