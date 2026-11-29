@@ -208,3 +208,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: LgLocalManagerConfigEnt
         await data.daemon.async_stop()
         await data.responder.stop()
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: LgLocalManagerConfigEntry) -> None:
+    """Forget the appliance state the daemon's devices left in Home Assistant's storage."""
+    await RetainedStore.async_remove(hass, entry.entry_id)

@@ -129,12 +129,6 @@ def _refresh_while_router_fails(hass, run, ha, router):
     _refresh(hass, run, ha)
 
 
-@when("항목을 제거한다")
-def _remove_entry(hass, run, ha):
-    run(hass.config_entries.async_remove(ha.entry.entry_id))
-    run(hass.async_block_till_done())
-
-
 @when("가전이 LG 이름을 물어본다")
 def _appliance_asks(run, ha):
     port = ha.entry.runtime_data.responder.port

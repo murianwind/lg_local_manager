@@ -133,6 +133,11 @@ def _client_still_connected(ha):
     assert ha.entry.runtime_data.client.running
 
 
+@then("보관된 가전 상태 저장소는 없다")
+def _retained_store_gone(ha, hass_storage):
+    assert f"{DOMAIN}.{ha.entry.entry_id}.retained" not in hass_storage
+
+
 @then("포트 사용 불가 문제가 알려져 있다")
 def _ports_issue(hass):
     assert ir.async_get(hass).async_get_issue(DOMAIN, "ports_unavailable") is not None

@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from pytest_bdd import given, then
+from pytest_bdd import given, then, when
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.lg_local_manager as integration
@@ -259,3 +259,9 @@ def _port_taken(ha):
     sock.bind(("0.0.0.0", 0))
     ha.busy_socket = sock
     ha.busy_port = sock.getsockname()[1]
+
+
+@when("항목을 제거한다")
+def _remove_entry(hass, run, ha):
+    run(hass.config_entries.async_remove(ha.entry.entry_id))
+    run(hass.async_block_till_done())
