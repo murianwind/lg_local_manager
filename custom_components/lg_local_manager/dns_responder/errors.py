@@ -9,3 +9,7 @@ class ResponderError(Exception):
 
 class ResponderStartError(ResponderError):
     """The responder could not start, usually because its port is taken or not allowed."""
+
+
+class ResponderConfigError(ResponderError):
+    """The responder was given settings it cannot work with."""

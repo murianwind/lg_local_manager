@@ -14,7 +14,7 @@ import socket
 from dataclasses import dataclass
 
 from . import codec
-from .errors import ResponderStartError
+from .errors import ResponderConfigError, ResponderStartError
 from .policy import is_local_name, normalize_domains, source_allowed
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,10 +36,10 @@ class ResponderConfig:
 
 class DnsResponder:
     def __init__(self, config: ResponderConfig, *, host: str = "0.0.0.0", port: int = 53) -> None:
-        ipaddress.IPv4Address(config.answer_ip)  # fail now, not on the first query
+        _check_answer_ip(config.answer_ip)  # fail now, not on the first query
         self._config = config
         self._domains = normalize_domains(config.domains)
-        self._upstream = ipaddress.ip_address(config.upstream)
+        self._upstream = _parse_upstream(config.upstream)
         self._host = host
         self._requested_port = port
         self._transport: asyncio.DatagramTransport | None = None
@@ -85,7 +85,7 @@ class DnsResponder:
         self._remember(addr[0])
         if not source_allowed(addr[0], self._config.allowed_sources):
             transport.sendto(codec.build_empty(query, codec.RCODE_REFUSED), addr)
-        elif is_local_name(query.name, self._domains):
+        elif is_local_name(query.labels, self._domains):
             transport.sendto(self._local_reply(query), addr)
         elif len(self._tasks) < self._config.max_pending:
             task = asyncio.create_task(self._forward(data, query, addr, transport))
@@ -141,6 +141,24 @@ class DnsResponder:
             del self._seen[next(iter(self._seen))]
         self._seen[host] = None
         _LOGGER.info("DNS query from a new source: %s", host)
+
+
+def _check_answer_ip(value: str) -> None:
+    try:
+        ipaddress.IPv4Address(value)
+    except ValueError as err:
+        raise ResponderConfigError(f"answer_ip must be an IPv4 address, got {value!r}") from err
+
+
+def _parse_upstream(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError as err:
+        raise ResponderConfigError(f"upstream must be an IP address, got {value!r}") from err
+    if getattr(address, "scope_id", None):
+        # A reply would have to be matched on its scope ID too; not supported, so say so.
+        raise ResponderConfigError(f"a scoped IPv6 upstream is not supported: {value!r}")
+    return address
 
 
 class _Protocol(asyncio.DatagramProtocol):

@@ -11,10 +11,15 @@ TYPES = {"A": 1, "AAAA": 28, "TXT": 16}
 RCODES = {"NOERROR": 0, "FORMERR": 1, "SERVFAIL": 2, "NXDOMAIN": 3, "REFUSED": 5}
 
 
-def build_query(name: str, qtype: str, qid: int = 0x1A2B) -> bytes:
-    labels = b"".join(bytes([len(p)]) + p.encode() for p in name.split("."))
-    question = labels + b"\x00" + struct.pack("!HH", TYPES[qtype], 1)
+def build_query_from_labels(labels: list[str], qtype: str, qid: int = 0x1A2B) -> bytes:
+    """A query whose labels are given exactly (a label may itself contain a dot)."""
+    wire = b"".join(bytes([len(p)]) + p.encode() for p in labels)
+    question = wire + b"\x00" + struct.pack("!HH", TYPES[qtype], 1)
     return struct.pack("!HHHHHH", qid, 0x0100, 1, 0, 0, 0) + question
+
+
+def build_query(name: str, qtype: str, qid: int = 0x1A2B) -> bytes:
+    return build_query_from_labels(name.split("."), qtype, qid)
 
 
 def malformed(kind: str) -> bytes:

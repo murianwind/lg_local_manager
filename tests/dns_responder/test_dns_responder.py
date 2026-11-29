@@ -16,6 +16,7 @@ from custom_components.lg_local_manager.dns_responder import (
     ResponderConfig,
     ResponderError,
 )
+from custom_components.lg_local_manager.dns_responder.policy import source_allowed
 
 from . import dnswire
 
@@ -33,6 +34,7 @@ def setup():
         upstream_ip="93.184.216.34",
         upstream_silent=False,
         upstream_mode="normal",
+        overrides={},
         busy_port_socket=None,
     )
 
@@ -80,6 +82,11 @@ def _upstream_large(setup):
     setup.upstream_mode = "large"
 
 
+@given(parsers.parse('응답기 설정의 "{field}" 는 "{value}" 이다'))
+def _config_override(setup, field, value):
+    setup.overrides[field] = value
+
+
 @given("해당 포트를 다른 프로그램이 이미 쓰고 있다")
 def _port_busy(setup):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -92,15 +99,15 @@ def _port_busy(setup):
 
 def _config(setup, upstream_port: int) -> ResponderConfig:
     return ResponderConfig(
-        answer_ip=setup.answer_ip,
-        upstream="127.0.0.1",
+        answer_ip=setup.overrides.get("answer_ip", setup.answer_ip),
+        upstream=setup.overrides.get("upstream", "127.0.0.1"),
         upstream_port=upstream_port,
         allowed_sources=tuple(ipaddress.ip_network(c) for c in setup.allowed),
         upstream_timeout=0.3,
     )
 
 
-def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype="A"):
+def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype="A", labels=None):
     async def main():
         upstream = dnswire.FakeUpstream(
             setup.upstream_ip, silent=setup.upstream_silent, mode=setup.upstream_mode
@@ -112,9 +119,12 @@ def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype=
             bad_reply = None
             if bad_packet is not None:
                 bad_reply = await dnswire.exchange(responder.port, bad_packet, timeout=0.3)
-            raw = await dnswire.exchange(
-                responder.port, dnswire.build_query(name, qtype, QUERY_ID), timeout=2
+            query = (
+                dnswire.build_query_from_labels(labels, qtype, QUERY_ID)
+                if labels
+                else dnswire.build_query(name, qtype, QUERY_ID)
             )
+            raw = await dnswire.exchange(responder.port, query, timeout=2)
             return SimpleNamespace(
                 reply=dnswire.parse_reply(raw) if raw else None,
                 bad_reply=bad_reply,
@@ -138,6 +148,20 @@ def _query(ctx, setup, name, qtype):
 @when(parsers.parse('형식이 잘못된 "{kind}" 패킷을 보낸 뒤 "{name}" 의 "{qtype}" 를 질의한다'))
 def _query_after_malformed(ctx, setup, kind, name, qtype):
     _run_queries(ctx, setup, bad_packet=dnswire.malformed(kind), name=name, qtype=qtype)
+
+
+@when(parsers.parse('레이블 "{first}" 과 "{second}" 으로 이루어진 이름의 "{qtype}" 를 질의한다'))
+def _query_labels(ctx, setup, first, second, qtype):
+    _run_queries(ctx, setup, labels=[first, second], qtype=qtype)
+
+
+@when("이 설정으로 응답기를 만들려 하면")
+def _try_build(ctx, setup):
+    ctx.error = None
+    try:
+        DnsResponder(_config(setup, 53), host="127.0.0.1", port=0)
+    except ResponderError as err:
+        ctx.error = err
 
 
 @when("응답기를 시작하려 하면")
@@ -185,6 +209,17 @@ def _reply_not_truncated(ctx):
     sent = ctx.result.upstream_sent_sizes
     assert sent and sent[-1] > 4096
     assert ctx.result.reply_size == sent[-1]
+
+
+@then(parsers.parse('출발지 "{source}" 는 {result}'))
+def _source_verdict(setup, source, result):
+    networks = [ipaddress.ip_network(c) for c in setup.allowed]
+    assert source_allowed(source, networks) is (result == "허용된다")
+
+
+@then("상위 DNS에 질의가 갔다")
+def _upstream_was_asked(ctx):
+    assert len(ctx.result.upstream_queried) == 1
 
 
 @then("깨진 패킷에는 응답이 오지 않는다")

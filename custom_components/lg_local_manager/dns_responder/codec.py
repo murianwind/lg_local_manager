@@ -30,10 +30,15 @@ _MAX_NAME = 255
 class Query:
     id: int
     flags: int
-    name: str  # lower case, without the trailing dot
+    labels: tuple[str, ...]  # lower case; a label may itself contain a dot
     qtype: int
     qclass: int
     question: bytes  # the question section as sent, echoed back in replies
+
+    @property
+    def name(self) -> str:
+        """The labels joined with dots, for display only: not a safe key for matching."""
+        return ".".join(self.labels)
 
 
 def parse_query(data: bytes) -> Query | None:
@@ -69,7 +74,12 @@ def parse_query(data: bytes) -> Query | None:
         return None
     qtype, qclass = struct.unpack_from("!HH", data, offset)
     return Query(
-        qid, flags, ".".join(labels).lower(), qtype, qclass, data[_HEADER.size : offset + 4]
+        qid,
+        flags,
+        tuple(label.lower() for label in labels),
+        qtype,
+        qclass,
+        data[_HEADER.size : offset + 4],
     )
 
 

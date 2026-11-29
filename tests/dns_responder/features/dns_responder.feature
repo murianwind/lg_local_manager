@@ -104,6 +104,35 @@ Feature: LG 기기용 DNS 응답기
       | 표준 질의 아님  |
       | ASCII가 아닌 이름 |
 
+  Scenario Outline: 출발지 주소 표기가 달라도 허용 목록으로 올바르게 판정한다
+    Given 허용된 출발지는 "<allowed>" 이다
+    Then 출발지 "<source>" 는 <result>
+
+    Examples:
+      | allowed     | source           | result   |
+      | 127.0.0.0/8 | 127.0.0.1        | 허용된다 |
+      | 127.0.0.0/8 | ::ffff:127.0.0.1 | 허용된다 |
+      | 10.0.0.0/8  | ::ffff:127.0.0.1 | 거절된다 |
+      | ::1/128     | ::1              | 허용된다 |
+      | ::1/128     | 127.0.0.1        | 거절된다 |
+
+  Scenario: 점이 들어 있는 레이블은 이어 붙이지 않고 별개의 이름으로 전달한다
+    When 레이블 "foo.lgthinq" 과 "com" 으로 이루어진 이름의 "A" 를 질의한다
+    Then 답은 "93.184.216.34" 이다
+    And 상위 DNS에 질의가 갔다
+
+  Scenario Outline: 잘못된 설정은 시작하기 전에 거부한다
+    Given 응답기 설정의 "<field>" 는 "<value>" 이다
+    When 이 설정으로 응답기를 만들려 하면
+    Then "ResponderConfigError" 오류가 난다
+
+    Examples:
+      | field     | value        |
+      | answer_ip | not-an-ip    |
+      | answer_ip | ::1          |
+      | upstream  | not-an-ip    |
+      | upstream  | fe80::1%eth0 |
+
   Scenario: 질의한 출발지 주소를 기록해 둔다
     When "common.lgthinq.com" 의 "A" 를 질의한다
     Then 응답기가 본 출발지에 "127.0.0.1" 이 있다
