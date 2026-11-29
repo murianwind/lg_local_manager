@@ -22,6 +22,11 @@ Feature: ipTIME DNS 리다이렉트 대상 기기 관리
     When "20:3d:bd:dd:25:cb" 기기를 등록한다
     Then 대상 기기는 "20:3D:BD:DD:25:CB" 만 있다
 
+  Scenario: 형식이 잘못된 MAC은 공유기에 보내기 전에 거부한다
+    When "not-a-mac" 기기를 등록하려 하면
+    Then "InvalidMacError" 오류가 난다
+    And 공유기에 변경 요청을 보내지 않았다
+
   Scenario: 기기를 해제하면 그 기기만 목록에서 빠진다
     Given 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
     And 대상 기기에 "4C:BA:D7:3F:B9:52" 가 이미 있다
@@ -40,6 +45,12 @@ Feature: ipTIME DNS 리다이렉트 대상 기기 관리
 
   Scenario: 설정을 읽지 못하면 변경하지 않는다
     Given 공유기가 설정 조회에 실패한다
+    When "20:3D:BD:DD:25:CB" 기기를 등록하려 하면
+    Then "RouterApiError" 오류가 난다
+    And 공유기에 변경 요청을 보내지 않았다
+
+  Scenario: 대상 기기 목록의 형식이 이상하면 변경하지 않는다
+    Given 공유기의 대상 기기 목록에 MAC이 없는 항목이 있다
     When "20:3D:BD:DD:25:CB" 기기를 등록하려 하면
     Then "RouterApiError" 오류가 난다
     And 공유기에 변경 요청을 보내지 않았다
