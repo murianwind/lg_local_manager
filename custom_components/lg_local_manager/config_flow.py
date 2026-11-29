@@ -211,7 +211,13 @@ class LgAccountOptionsFlow(OptionsFlow):
             return self.async_abort(reason="not_connected")
         if not self._client.features.get("bridge"):
             return self.async_abort(reason="no_bridge")
-        account = self._client.account
+        try:
+            # Not the cached status: right after a start it has not been read yet.
+            account = await self._client.read_account()
+        except ManagementError as err:
+            return self.async_abort(
+                reason="cloud_failed", description_placeholders={"problem": str(err)}
+            )
         signed_in = bool(account.get("loggedIn"))
         return self.async_show_menu(
             step_id="init",

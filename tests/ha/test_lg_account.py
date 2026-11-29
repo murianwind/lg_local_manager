@@ -41,6 +41,16 @@ def _hold_snapshot(fake_daemon):
     fake_daemon.snapshot_gate = asyncio.Event()
 
 
+@given("가짜 rusthinq 가 LG 계정 상태 응답을 붙들고 있다")
+def _hold_account(fake_daemon):
+    fake_daemon.cloud_gate = asyncio.Event()
+
+
+@given("가짜 rusthinq 가 LG 계정 상태를 읽게 해 주지 않는다")
+def _account_unreadable(fake_daemon):
+    fake_daemon.cloud_read_fails = True
+
+
 @given("가짜 rusthinq 에는 LG 브릿지가 없다")
 def _no_bridge(fake_daemon):
     fake_daemon.bridge = False
@@ -49,17 +59,6 @@ def _no_bridge(fake_daemon):
 @given("LG가 다음 로그인 요청을 거부한다")
 def _lg_refuses(fake_daemon):
     fake_daemon.cloud_failure = (400, "bad address")
-
-
-@given("통합이 LG 계정 상태를 읽었다")
-def _account_read(hass, run, ha):
-    async def wait() -> None:
-        async with asyncio.timeout(5):
-            while not ha.entry.runtime_data.client.account:
-                await asyncio.sleep(0.02)
-                await hass.async_block_till_done()
-
-    run(wait())
 
 
 # ---- When ------------------------------------------------------------------------------------
@@ -82,6 +81,22 @@ def _open_while_released(hass, run, ha, ctx, fake_daemon):
         await asyncio.sleep(0.2)
         assert not opening.done(), "the flow did not wait for the daemon"
         fake_daemon.snapshot_gate.set()
+        return await opening
+
+    ctx.before = dict(ha.entry.options)
+    ctx.result = run(go())
+
+
+@when("계정 상태 응답이 풀리는 동안 사용자가 LG 계정 옵션을 연다")
+def _open_while_account_released(hass, run, ha, ctx, fake_daemon):
+    async def go():
+        async with asyncio.timeout(5):
+            while not ha.entry.runtime_data.client.connected.is_set():
+                await asyncio.sleep(0.02)
+        opening = asyncio.ensure_future(_options(hass).async_init(ha.entry.entry_id))
+        await asyncio.sleep(0.2)
+        assert not opening.done(), "the flow did not wait for the account status"
+        fake_daemon.cloud_gate.set()
         return await opening
 
     ctx.before = dict(ha.entry.options)

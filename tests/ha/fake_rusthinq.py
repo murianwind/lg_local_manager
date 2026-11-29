@@ -33,6 +33,10 @@ class FakeRusthinq:
         self.forgotten: list[tuple[str, dict[str, Any]]] = []
         self.bridge = True
         """Whether the daemon was built with the LG bridge (`features.bridge`)."""
+        self.cloud_read_fails = False
+        """When set, `GET /api/cloud` answers 500."""
+        self.cloud_gate: asyncio.Event | None = None
+        """When set to an unset Event, `GET /api/cloud` waits for it."""
         self.snapshot_gate: asyncio.Event | None = None
         """When set to an unset Event, the first message on `/api/events` waits for it."""
         self._runner: web.AppRunner | None = None
@@ -114,8 +118,9 @@ class FakeRusthinq:
         self.url = f"http://127.0.0.1:{port}"
 
     async def stop(self) -> None:
-        if self.snapshot_gate is not None:
-            self.snapshot_gate.set()
+        for gate in (self.snapshot_gate, self.cloud_gate):
+            if gate is not None:
+                gate.set()
         await self.drop_sockets()
         if self._runner is not None:
             await self._runner.cleanup()
@@ -200,6 +205,10 @@ class FakeRusthinq:
         return web.json_response({"error": message}, status=status)
 
     async def _cloud(self, request: web.Request) -> web.Response:
+        if self.cloud_gate is not None:
+            await self.cloud_gate.wait()
+        if self.cloud_read_fails:
+            return web.json_response({"error": "unavailable"}, status=500)
         return web.json_response({"account": self.account, "enabled": True, "inventory": []})
 
     async def _cloud_action(self, request: web.Request) -> web.Response:

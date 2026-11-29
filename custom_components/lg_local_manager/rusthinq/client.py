@@ -298,14 +298,22 @@ class ManagementClient:
             await self._set_devices(state)
         return state
 
-    async def _account(self) -> dict[str, Any]:
+    async def read_account(self) -> dict[str, Any]:
+        """`/api/cloud` now, which the periodic read lags behind; raises `ManagementError` if it fails."""
         try:
             async with self._http.get(
                 f"{self._url}/api/cloud", headers=self._headers, timeout=REQUEST_TIMEOUT
             ) as response:
                 response.raise_for_status()
-                return (await response.json()).get("account") or {}
+                self.account = (await response.json()).get("account") or {}
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise ManagementError(str(err)) from err
+        return self.account
+
+    async def _account(self) -> dict[str, Any]:
+        try:
+            return await self.read_account()
+        except ManagementError as err:
             _LOGGER.warning("could not read the LG account status: %s", err)
             return self.account
 
