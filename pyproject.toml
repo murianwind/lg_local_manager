@@ -2,6 +2,7 @@
 # The iptime package has no Home Assistant dependency, so it is tested with plain pytest.
 pythonpath = ["."]
 testpaths = ["tests"]
+asyncio_mode = "auto"
 bdd_features_base_dir = "tests/"
 
 [tool.ruff]

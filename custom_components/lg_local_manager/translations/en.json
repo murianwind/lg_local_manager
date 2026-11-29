@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to your ipTIME router",
+        "description": "Enter the router's address and its administrator account. Everything else (this Home Assistant's address, the upstream DNS and the networks that may ask) is filled in automatically.",
+        "data": {
+          "url": "Router address",
+          "username": "Administrator ID",
+          "password": "Administrator password"
+        },
+        "data_description": {
+          "url": "For example 192.168.0.1",
+          "password": "Stored in Home Assistant and used only to change the router's DNS redirect list."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Router password changed",
+        "description": "The router at {url} rejected the saved password. Enter the current one.",
+        "data": {
+          "password": "Administrator password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The router rejected this ID or password.",
+      "cannot_connect": "Could not reach the router at that address.",
+      "unsupported_router": "This router does not offer the DNS redirect settings this integration needs (a recent ipTIME firmware with the DNS Security menu is required).",
+      "unknown": "Something unexpected went wrong; see the Home Assistant log."
+    },
+    "abort": {
+      "single_instance_allowed": "Only one router can be set up, because the DNS responder needs the DNS port.",
+      "no_local_ip": "Could not tell which of this host's addresses is on the router's network.",
+      "no_upstream_dns": "The router did not say which DNS server it uses, so there is nowhere to forward other names. Check the router's internet settings.",
+      "reauth_successful": "The password was updated."
+    }
+  },
+  "entity": {
+    "switch": {
+      "local_control": {
+        "name": "Local control"
+      }
+    },
+    "sensor": {
+      "seen_sources": {
+        "name": "DNS query sources"
+      }
+    }
+  },
+  "exceptions": {
+    "not_ready": {
+      "message": "Cannot do that yet: {reason}"
+    },
+    "action_failed": {
+      "message": "The router or the bridge did not do it: {reason}"
+    }
+  }
+}

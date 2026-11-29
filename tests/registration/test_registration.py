@@ -20,6 +20,7 @@ from custom_components.lg_local_manager.registration import (
     Registrar,
     RegistrationError,
 )
+from tests.support import run_async
 
 scenarios("registration/features/registration.feature")
 
@@ -84,7 +85,7 @@ def run(router, ctx, setup):
 
         ctx.error = None
         try:
-            ctx.result = asyncio.run(main())
+            ctx.result = run_async(main())
         except (RouterError, RegistrationError) as err:
             if not expect_error:
                 raise
@@ -94,11 +95,6 @@ def run(router, ctx, setup):
 
 
 # ---- Given -----------------------------------------------------------------------------------
-
-
-@given(parsers.parse('공유기 DNS 리다이렉트가 켜져 있고 서버는 "{ip}" 이며 "{scope}" 모드이다'))
-def _redirect_on(router, ip, scope):
-    router.config.update(enable=True, ip=ip, scope=scope, devices=[])
 
 
 @given("응답기가 실행 중이다")
@@ -216,7 +212,7 @@ def _cancel_midway(router, ctx, setup, mac):
                 await task
             return task.cancelled()
 
-    ctx.result = asyncio.run(main())
+    ctx.result = run_async(main())
 
 
 @when("가전 목록을 조회한다")
@@ -270,11 +266,6 @@ def _bridge_untouched(setup):
 @then(parsers.parse('브릿지가 멈출 때 "{mac}" 는 아직 목록에 있었다'))
 def _bridge_paused_before_removal(setup, mac):
     assert setup.bridge.still_listed_at_pause == [True]
-
-
-@then("대상 기기가 없다")
-def _no_devices(router):
-    assert router.config["devices"] == []
 
 
 @then("가전 목록은 다음과 같다")

@@ -6,8 +6,6 @@ import copy
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from tests.conftest import listed_macs as _macs
-
 scenarios("iptime/features/dns_redirect.feature")
 
 # ---- Given -----------------------------------------------------------------------------------
@@ -136,9 +134,14 @@ def _status_devices(ctx, macs):
     assert list(ctx.result.devices) == macs.split(", ")
 
 
-@then("대상 기기가 없다")
-def _no_devices(router):
-    assert _macs(router) == []
+@then(parsers.parse('상태의 공유기 DNS는 "{ip}" 이다'))
+def _status_router_dns(ctx, ip):
+    assert ctx.result.router_dns == ip
+
+
+@then("상태의 공유기 DNS는 없다")
+def _status_no_router_dns(ctx):
+    assert ctx.result.router_dns is None
 
 
 @then("DNS 리다이렉트는 꺼져 있다")

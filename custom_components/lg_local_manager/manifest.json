@@ -1,0 +1,14 @@
+{
+  "domain": "lg_local_manager",
+  "name": "LG Local Manager",
+  "codeowners": ["@murianwind"],
+  "config_flow": true,
+  "dependencies": ["network"],
+  "documentation": "https://github.com/murianwind/lg_local_manager",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/murianwind/lg_local_manager/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

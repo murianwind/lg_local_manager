@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import socket
-
 import aiohttp
 import pytest
-from pytest_bdd import given, parsers
 
 from custom_components.lg_local_manager.iptime import DnsRedirectManager, RouterClient, RouterError
+from tests.support import run_async
 
 
 @pytest.fixture
@@ -30,27 +26,10 @@ def run(router, ctx):
 
         ctx.error = None
         try:
-            ctx.result = asyncio.run(main())
+            ctx.result = run_async(main())
         except RouterError as err:
             if not expect_error:
                 raise
             ctx.error = err
 
     return _run
-
-
-@pytest.fixture
-def closed_url():
-    """An address nothing listens on."""
-    with contextlib.closing(socket.socket()) as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    return f"http://127.0.0.1:{port}"
-
-
-# ---- steps shared by both feature files ------------------------------------------------------
-
-
-@given(parsers.parse('공유기 계정은 "{user}" / "{password}" 이다'))
-def _account(router, user, password):
-    router.user, router.password = user, password
