@@ -182,6 +182,17 @@ class LgLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
         return str(address)
 
 
+def _account_menu(account: Mapping[str, Any]) -> list[str]:
+    """What can be done with the LG account as the daemon reports it.
+
+    A refresh retries the saved credentials, so it is offered whenever some are stored, also
+    when LG has ended the session and the account is signed out.
+    """
+    if account.get("loggedIn"):
+        return ["logout", "refresh"]
+    return ["login", "refresh"] if account.get("stored") else ["login"]
+
+
 class LgAccountOptionsFlow(OptionsFlow):
     """Sign the daemon in to LG, out, or in again with the saved credentials.
 
@@ -221,7 +232,7 @@ class LgAccountOptionsFlow(OptionsFlow):
         signed_in = bool(account.get("loggedIn"))
         return self.async_show_menu(
             step_id="init",
-            menu_options=["logout", "refresh"] if signed_in else ["login"],
+            menu_options=_account_menu(account),
             description_placeholders={
                 "state": f"signed in ({account.get('country') or '?'})"
                 if signed_in

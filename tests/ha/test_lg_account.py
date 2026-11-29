@@ -36,6 +36,11 @@ def _signed_in(fake_daemon):
     fake_daemon.account.update(loggedIn=True, stored=True, country="KR")
 
 
+@given("LG 계정은 로그인이 풀렸지만 자격 증명이 저장되어 있다")
+def _signed_out_but_stored(fake_daemon):
+    fake_daemon.account.update(loggedIn=False, stored=True, country="KR")
+
+
 @given("가짜 rusthinq 가 처음 응답을 붙들고 있다")
 def _hold_snapshot(fake_daemon):
     fake_daemon.snapshot_gate = asyncio.Event()

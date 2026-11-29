@@ -33,6 +33,12 @@ Feature: LG 계정 로그인
     When 사용자가 LG 계정 옵션을 연다
     Then 옵션 메뉴는 "logout, refresh" 이다
 
+  Scenario: 로그인은 풀렸지만 자격 증명이 저장되어 있으면 다시 로그인이 보인다
+    Given LG 계정은 로그인이 풀렸지만 자격 증명이 저장되어 있다
+    And 통합이 설정되어 있다
+    When 사용자가 LG 계정 옵션을 연다
+    Then 옵션 메뉴는 "login, refresh" 이다
+
   Scenario: 로그아웃하면 로그인하지 않은 상태가 된다
     Given LG 계정에 로그인되어 있다
     And 통합이 설정되어 있다
