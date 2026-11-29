@@ -52,4 +52,5 @@ class SeenSourcesSensor(CoordinatorEntity[LgLocalManagerCoordinator], SensorEnti
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"sources": list(self.coordinator.data.seen_sources)}
+        data = self.coordinator.data
+        return {"sources": list(data.seen_sources), "recent_names": list(data.recent_names)}

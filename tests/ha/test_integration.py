@@ -183,3 +183,9 @@ def _seen_sources_sensor(hass, ha, count, ip):
     state = hass.states.get(_entity_id(hass, ha, "sensor", "seen_sources"))
     assert state.state == str(count)
     assert ip in state.attributes["sources"]
+
+
+@then(parsers.parse('질의 출발지 센서의 최근 이름에 "{name}" 이 있다'))
+def _recent_names_sensor(hass, ha, name):
+    state = hass.states.get(_entity_id(hass, ha, "sensor", "seen_sources"))
+    assert name in state.attributes["recent_names"]

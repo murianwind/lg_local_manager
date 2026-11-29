@@ -84,3 +84,4 @@ Feature: LG 가전 로컬 제어 스위치
     When 가전이 LG 이름을 물어본다
     And 상태를 새로 읽는다
     Then 질의 출발지 센서는 1개를 보이고 "127.0.0.1" 이 포함된다
+    And 질의 출발지 센서의 최근 이름에 "common.lgthinq.com" 이 있다

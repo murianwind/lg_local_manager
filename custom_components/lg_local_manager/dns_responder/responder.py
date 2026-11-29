@@ -19,6 +19,7 @@ from .policy import is_local_name, normalize_domains, source_allowed
 
 _LOGGER = logging.getLogger(__name__)
 _MAX_SEEN_SOURCES = 32
+_MAX_RECENT_NAMES = 50
 _MAX_DATAGRAM = 65535  # the largest UDP payload; a smaller buffer would cut a reply short
 
 
@@ -45,6 +46,7 @@ class DnsResponder:
         self._transport: asyncio.DatagramTransport | None = None
         self._tasks: set[asyncio.Task] = set()
         self._seen: dict[str, None] = {}
+        self._names: dict[str, None] = {}
 
     @property
     def running(self) -> bool:
@@ -60,6 +62,11 @@ class DnsResponder:
     def seen_sources(self) -> tuple[str, ...]:
         """Recent distinct sender addresses, to see whether the router keeps the appliance's address."""
         return tuple(self._seen)
+
+    @property
+    def recent_names(self) -> tuple[str, ...]:
+        """Names served queries asked for, the latest first: what an appliance talks to."""
+        return tuple(reversed(self._names))
 
     async def start(self) -> None:
         loop = asyncio.get_running_loop()
@@ -89,7 +96,9 @@ class DnsResponder:
         self._remember(addr[0])
         if not source_allowed(addr[0], self._config.allowed_sources):
             transport.sendto(codec.build_empty(query, codec.RCODE_REFUSED), addr)
-        elif is_local_name(query.labels, self._domains):
+            return
+        self._remember_name(query.name)
+        if is_local_name(query.labels, self._domains):
             transport.sendto(self._local_reply(query), addr)
         elif len(self._tasks) < self._config.max_pending:
             task = asyncio.create_task(self._forward(data, query, addr, transport))
@@ -137,6 +146,12 @@ class DnsResponder:
             and source[1] == self._config.upstream_port
             and reply[:2] == query[:2]
         )
+
+    def _remember_name(self, name: str) -> None:
+        self._names.pop(name, None)  # asked again: it moves to the latest place
+        self._names[name] = None
+        if len(self._names) > _MAX_RECENT_NAMES:
+            del self._names[next(iter(self._names))]
 
     def _remember(self, host: str) -> None:
         if host in self._seen:
