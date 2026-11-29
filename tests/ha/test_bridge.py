@@ -77,6 +77,11 @@ def _sticky_bridge(fake_daemon):
     fake_daemon.bridge_sticks = True
 
 
+@given("가짜 rusthinq 는 브릿지를 끈 뒤 1초 뒤에 답한다")
+def _slow_disable_reply(fake_daemon):
+    fake_daemon.bridge_reply_delay = 1.0
+
+
 @given("가짜 rusthinq 의 모든 가전은 브릿지가 꺼져 있다")
 def _all_bridges_off(fake_daemon):
     for info in fake_daemon.devices.values():
@@ -124,6 +129,7 @@ def _cancelled_while_turning_off(hass, run, ha, hass_admin_user, mac):
         call.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await call
+        await asyncio.sleep(0.3)  # the undo runs on, shielded from the cancel
 
     run(go())
     run(hass.async_block_till_done())

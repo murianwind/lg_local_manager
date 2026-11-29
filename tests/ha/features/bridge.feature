@@ -156,3 +156,12 @@ Feature: 가전과 rusthinq 가전의 연결, 그리고 안전한 등록 해제
     When 가전 "20:3D:BD:DD:25:CB" 의 스위치를 끄는 도중에 취소된다
     Then rusthinq 에 브릿지 요청 "disable, enable" 이 차례로 갔다
     And 대상 기기는 "20:3D:BD:DD:25:CB" 만 있다
+
+  Scenario: 브릿지를 끄라는 요청에 답이 오기 전에 해제가 취소되어도 브릿지를 다시 켠다
+    Given 대상 기기에 "20:3D:BD:DD:25:CB" 가 이미 있다
+    And 가전 "20:3D:BD:DD:25:CB" 는 rusthinq 가전 "aaaaaaaa-0000-0000-0000-000000000001" 에 연결되어 있다
+    And 가짜 rusthinq 는 브릿지를 끈 뒤 1초 뒤에 답한다
+    And 통합이 설정되어 있다
+    When 가전 "20:3D:BD:DD:25:CB" 의 스위치를 끄는 도중에 취소된다
+    Then rusthinq 에 브릿지 요청 "disable, enable" 이 차례로 갔다
+    And 대상 기기는 "20:3D:BD:DD:25:CB" 만 있다

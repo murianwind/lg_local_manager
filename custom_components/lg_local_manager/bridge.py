@@ -48,14 +48,17 @@ class RusthinqBridge:
         if info is None or not _running(info):
             return False
         try:
-            await client.bridge(device, "disable")
-        except ManagementError as err:
-            raise BridgeError(f"The LG bridge could not be stopped: {err}") from err
-        try:
+            try:
+                await client.bridge(device, "disable")
+            except ManagementError as err:
+                raise BridgeError(f"The LG bridge could not be stopped: {err}") from err
             stopped = await self._disconnected(client, device)
+        except BridgeError:
+            raise  # the local server refused to stop it: nothing to undo
         except (Exception, asyncio.CancelledError):
-            # The registrar undoes a pause only after it returned; this one never did. Shielded,
-            # so a second cancel cannot cut the undo short.
+            # A cancel can arrive after the request took effect but before its answer did. The
+            # registrar undoes a pause only after it returned; this one never did. Shielded, so a
+            # second cancel cannot cut the undo short.
             await asyncio.shield(self._start_again(client, device))
             raise
         if not stopped:

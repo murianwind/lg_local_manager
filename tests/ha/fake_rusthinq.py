@@ -35,6 +35,8 @@ class FakeRusthinq:
         """Whether the daemon was built with the LG bridge (`features.bridge`)."""
         self.devices_read_fails = False
         """When set, `GET /api/devices` answers 500."""
+        self.bridge_reply_delay = 0.0
+        """Seconds a `disable` request waits, after it took effect, before it is answered."""
         self.bridge_sticks = False
         """When set, `bridge/disable` is admitted but the bridge stays connected."""
         self.cloud_read_fails = False
@@ -246,4 +248,6 @@ class FakeRusthinq:
                 info.update(bridgeEnabled=action == "enable", bridged=action == "enable")
         elif action == "unpair":
             info.update(bridgePaired=False, bridgeEnabled=False, bridged=False, bridgePending=False)
+        if action == "disable":
+            await asyncio.sleep(self.bridge_reply_delay)
         return web.json_response({"device": device})
