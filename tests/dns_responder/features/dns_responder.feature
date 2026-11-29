@@ -64,6 +64,11 @@ Feature: LG 기기용 DNS 응답기
     Then 응답 코드는 "REFUSED" 이다
     And 상위 DNS에는 질의가 가지 않았다
 
+  Scenario: 4096바이트를 넘는 상위 DNS 응답도 잘리지 않고 그대로 전달한다
+    Given 상위 DNS는 4096바이트를 넘는 응답을 보낸다
+    When "www.example.com" 의 "A" 를 질의한다
+    Then 응답은 상위 DNS가 보낸 크기 그대로 전달된다
+
   Scenario: 상위 DNS가 응답하지 않으면 서버 실패로 답한다
     Given 상위 DNS는 응답하지 않는다
     When "www.example.com" 의 "A" 를 질의한다

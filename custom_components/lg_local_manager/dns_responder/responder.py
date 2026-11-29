@@ -19,7 +19,7 @@ from .policy import is_local_name, normalize_domains, source_allowed
 
 _LOGGER = logging.getLogger(__name__)
 _MAX_SEEN_SOURCES = 32
-_MAX_DATAGRAM = 4096
+_MAX_DATAGRAM = 65535  # the largest UDP payload; a smaller buffer would cut a reply short
 
 
 @dataclass(frozen=True)

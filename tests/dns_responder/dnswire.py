@@ -121,8 +121,9 @@ class FakeUpstream:
     def __init__(self, ip: str, *, silent: bool = False, mode: str = "normal") -> None:
         self.ip = ip
         self.silent = silent
-        self.mode = mode  # "normal", "wrong_id" or "stranger" (a different host answers first)
+        self.mode = mode  # "normal", "wrong_id", "stranger" (another port answers) or "large"
         self.queried: list[str] = []
+        self.sent_sizes: list[int] = []
         self.port = 0
         self._transport: asyncio.DatagramTransport | None = None
 
@@ -146,11 +147,14 @@ class FakeUpstream:
         if self.silent:
             return
         reply = build_a_reply(data, self.ip)
+        if self.mode == "large":
+            reply += b"\x00" * 6000  # a legitimate EDNS-sized reply, well over 4096 bytes
         if self.mode == "wrong_id":
             reply = bytes([reply[0] ^ 0xFF]) + reply[1:]
         if self.mode == "stranger":
             self._send_from_stranger(reply, addr)
             return
+        self.sent_sizes.append(len(reply))
         transport.sendto(reply, addr)
 
     def _send_from_stranger(self, reply: bytes, addr) -> None:

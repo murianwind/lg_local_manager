@@ -75,6 +75,11 @@ def _upstream_stranger(setup):
     setup.upstream_mode = "stranger"
 
 
+@given("상위 DNS는 4096바이트를 넘는 응답을 보낸다")
+def _upstream_large(setup):
+    setup.upstream_mode = "large"
+
+
 @given("해당 포트를 다른 프로그램이 이미 쓰고 있다")
 def _port_busy(setup):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -113,6 +118,8 @@ def _run_queries(ctx, setup, *, bad_packet: bytes | None = None, name="", qtype=
             return SimpleNamespace(
                 reply=dnswire.parse_reply(raw) if raw else None,
                 bad_reply=bad_reply,
+                reply_size=len(raw) if raw else 0,
+                upstream_sent_sizes=list(upstream.sent_sizes),
                 upstream_queried=list(upstream.queried),
                 seen_sources=set(responder.seen_sources),
             )
@@ -171,6 +178,13 @@ def _answer(ctx, ip):
 @then(parsers.parse("TTL은 {ttl:d}초이다"))
 def _ttl(ctx, ttl):
     assert [t for _type, t, _rdata in ctx.result.reply.answers] == [ttl]
+
+
+@then("응답은 상위 DNS가 보낸 크기 그대로 전달된다")
+def _reply_not_truncated(ctx):
+    sent = ctx.result.upstream_sent_sizes
+    assert sent and sent[-1] > 4096
+    assert ctx.result.reply_size == sent[-1]
 
 
 @then("깨진 패킷에는 응답이 오지 않는다")
