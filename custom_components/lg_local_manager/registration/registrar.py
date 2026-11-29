@@ -4,7 +4,8 @@ Registering needs the responder running and the router's DNS redirect switched o
 this host and limited to its device list; none of that is changed here, a missing piece is reported
 instead. Unregistering pauses the LG bridge first and only then takes the appliance off the
 router's list, so an appliance is never left redirected while its bridge still speaks for it; if
-the list cannot be edited, a bridge this call paused is resumed.
+the list cannot be edited, a bridge this call paused is resumed, after checking that the
+appliance is still on the list.
 """
 
 from __future__ import annotations
@@ -71,10 +72,10 @@ class Registrar:
             try:
                 changed = await self._redirect.unregister(mac)
             except (Exception, asyncio.CancelledError):
-                # A cancelled caller also leaves the appliance half unregistered, so undo the
-                # pause then too; shielded so a second cancel cannot cut the undo short.
+                # A failure or a cancelled caller can leave the appliance half unregistered, so
+                # undo the pause; shielded so a second cancel cannot cut the undo short.
                 if was_running:
-                    await asyncio.shield(self._resume_bridge(mac))
+                    await asyncio.shield(self._undo_pause(mac))
                 raise
             return Result(mac, changed, reconnect_needed=changed)
 
@@ -91,6 +92,23 @@ class Registrar:
         if self._bridge is None:
             return False
         return await self._bridge.pause(mac)
+
+    async def _undo_pause(self, mac: str) -> None:
+        """Resume the bridge, but only if the router still lists the appliance.
+
+        The failed call may have reached the router before it failed (a lost reply, a cancel), so
+        look again instead of assuming. If the appliance is already off the list, it is
+        unregistered and the bridge stays paused. If the router cannot be asked, the bridge also
+        stays paused: switching it on while the appliance may already talk to LG directly would
+        make the two fight over it, whereas a paused bridge is put right by repeating the
+        unregister.
+        """
+        try:
+            still_listed = mac in (await self._redirect.status()).devices
+        except Exception:  # noqa: BLE001 - whatever went wrong, the original error matters more
+            return
+        if still_listed:
+            await self._resume_bridge(mac)
 
     async def _resume_bridge(self, mac: str) -> None:
         """Undo a pause after a failure. The original error matters more, so this never raises."""

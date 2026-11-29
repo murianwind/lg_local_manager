@@ -41,7 +41,8 @@ class FakeRouter:
         self.fail_get = False
         self.ignore_set = False
         self.fail_set = False  # every write is answered with an error
-        self.delay_set = 0.0  # seconds a write takes before the router answers
+        self.delay_set = 0.0  # seconds a write takes before the router applies it
+        self.lose_set_response = False  # a write is applied, but its answer comes far too late
         self.fail_get_after_set = False  # the first write is followed by one failing read
         self.raw_stations: Any = None  # when set, returned verbatim instead of `stations`
         self.expire_next = False
@@ -112,6 +113,10 @@ class FakeRouter:
             self._token = None
             return web.json_response({"error": {"code": -32002, "message": "session expired"}})
 
+        if method == "network/dns/redirect/set" and self.lose_set_response:
+            self._redirect_set(params)  # applied...
+            await asyncio.sleep(2.0)  # ...but the answer does not arrive in time
+            return web.json_response({"result": "done"})
         if method == "network/dns/redirect/set" and self.delay_set:
             await asyncio.sleep(self.delay_set)
 

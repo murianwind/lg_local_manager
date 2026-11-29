@@ -136,6 +136,16 @@ def _router_is_slow(router):
     router.delay_set = 2.0
 
 
+@given("공유기가 변경은 적용하지만 응답이 늦는다")
+def _router_loses_response(router):
+    router.lose_set_response = True
+
+
+@given("변경 직후의 확인 조회가 한 번 실패한다")
+def _read_after_write_fails(router):
+    router.fail_get_after_set = True
+
+
 @given("브릿지는 이미 멈춰 있었다")
 def _bridge_was_paused(setup):
     setup.bridge.already_paused = True
